@@ -12,6 +12,7 @@ import { extractPhotoVerdict } from "../js/ia-external.js";
 import { matchInteractions } from "../js/ia.js";
 import { hasExternalWarning } from "../js/ia.js";
 import { showInteractionBadge, leadingEmoji, mealEmojiPrefix, mealAlertText } from "../js/ui.js";
+import { pickAnalysisPhoto } from "../js/camera.js";
 import { getIAEndpoint, isProxyConfigured } from "../js/ia-settings.js";
 import { sortMealsByDatetimeDesc, updateMealInList, removeMealFromList } from "../js/storage.js";
 import { localDateISO, localDatetimeISO } from "../js/storage.js";
@@ -285,6 +286,19 @@ test("mealAlertText : mode IA externe → vide (l'analyse a sa colonne), sans in
   assert.equal(mealAlertText({ iaSource: "external", analysis: "Texte long de l'analyse", interactionDetected: { message: "Texte long de l'analyse" } }), "");
   assert.equal(mealAlertText({ iaSource: "local", analysis: "analyse" }), "");
   assert.equal(mealAlertText(null), "");
+});
+
+// Photo : l'IA doit recevoir la copie plein cadre (analyse) quand elle existe,
+// sinon la copie stockée 300×300 (repas édité, re-analyse d'un ancien repas).
+console.log("");
+console.log("Copie photo envoyée à l'IA (pickAnalysisPhoto) :");
+test("pickAnalysisPhoto : copie HD prioritaire, repli sur la copie stockée", () => {
+  assert.equal(pickAnalysisPhoto("hd", "petite"), "hd");
+  assert.equal(pickAnalysisPhoto(null, "petite"), "petite");
+  assert.equal(pickAnalysisPhoto("", "petite"), "petite");
+  assert.equal(pickAnalysisPhoto(undefined, "petite"), "petite");
+  assert.equal(pickAnalysisPhoto("hd", null), "hd");
+  assert.equal(pickAnalysisPhoto(null, null), null);
 });
 
 // Non-régression (13/11) : ui.js appelait Storage.sortMealsByDatetimeDesc alors

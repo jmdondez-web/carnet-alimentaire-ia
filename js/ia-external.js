@@ -25,6 +25,7 @@ const SYSTEM_PROMPT = [
   "Ce que tu ne fais pas : diagnostic, prescription, dosage de médicaments, comptage calorique, suggestion de menus.",
   "",
   "PHOTO :",
+  "- La photo est ta source primaire : base ta réponse sur ce que tu VOIS ; liste les aliments identifiés sur une ligne compacte, puis tes observations. La description texte est un complément d'information, pas une correction.",
   "- Identifie seulement ce qui est certain. Pour tout aliment douteux, écris explicitement « je ne peux pas identifier [zone] ». Ne devine jamais, n'invente jamais un aliment.",
   "- Termine par une dernière ligne au format EXACT (sans autre texte après) :",
   "  [VERDICT] ok          ← assiette entièrement identifiée",

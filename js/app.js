@@ -145,6 +145,9 @@ async function saveCurrentMeal() {
   const datetime = document.getElementById("mealDatetime").value || localDatetimeISO();
   const text = document.getElementById("mealText").value.trim();
   const photo = Camera.getCurrentPhoto();
+  // Copie HD de la photo en cours (plein cadre, pour l'IA) — capturée AVANT
+  // les clearCurrentPhoto() qui suivent l'enregistrement.
+  const photoForAnalysis = Camera.getAnalysisPhoto();
 
   if (!text && !photo) {
     UI.showToast("Décris ton repas ou prends une photo");
@@ -191,7 +194,7 @@ async function saveCurrentMeal() {
       if (note) note.style.display = "none";
       hidePreAnalysis();
       resetEditUI();
-      if (contentChanged) analyseInBackground(updated);
+      if (contentChanged) analyseInBackground(updated, photoForAnalysis);
     } else {
       // Repas introuvable (données changées entre-temps) : retour en mode création
       resetEditUI();
@@ -225,7 +228,7 @@ async function saveCurrentMeal() {
   hidePreAnalysis(); // la pré-analyse a fait son office : le résultat suit le repas
 
   // 2. Analyser en arrière-plan — l'alerte s'affiche quand elle arrive
-  analyseInBackground(newMeal);
+  analyseInBackground(newMeal, photoForAnalysis);
 }
 
 // Chip « sur le pouce » : même flux, sans photo ni formulaire
@@ -269,13 +272,15 @@ function showPhotoNotice(verdict) {
   showPhotoNotice._t = setTimeout(() => { el.style.display = "none"; }, 12000);
 }
 
-async function analyseInBackground(meal) {
+async function analyseInBackground(meal, photoForAnalysis) {
   const userMeds = Medications.getMeds();
   const healthConditions = Storage.loadHealthConditions ? Storage.loadHealthConditions() : [];
   const allergies = Storage.loadAllergies ? Storage.loadAllergies() : [];
 
   try {
-    const iaResult = await IA.analyseRepas(meal.text, meal.photo, userMeds, healthConditions, allergies);
+    // L'IA reçoit la copie HD si elle correspond à la photo du repas, sinon la copie stockée.
+    const photoForIA = Camera.pickAnalysisPhoto(photoForAnalysis, meal.photo);
+    const iaResult = await IA.analyseRepas(meal.text, photoForIA, userMeds, healthConditions, allergies);
     if (iaResult.success && meal.photo && iaResult.photoVerdict && iaResult.photoVerdict !== "ok") {
       showPhotoNotice(iaResult.photoVerdict);
     }
@@ -410,7 +415,7 @@ async function preAnalysePhoto(base64) {
   box.style.display = "block";
   box.innerHTML = "<div class='pre-analysis-head'>🤖 Analyse de la photo en cours…</div>";
   try {
-    const iaResult = await IA.analyseRepas("(photo)", base64, Medications.getMeds(), Storage.loadHealthConditions(), Storage.loadAllergies());
+    const iaResult = await IA.analyseRepas("(photo)", Camera.pickAnalysisPhoto(Camera.getAnalysisPhoto(), base64), Medications.getMeds(), Storage.loadHealthConditions(), Storage.loadAllergies());
     if (token !== preAnalysisToken) return; // photo changée ou retirée entre-temps
     if (!iaResult.success) {
       box.innerHTML = "<div class='pre-analysis-head'>⚠️ Analyse indisponible (" + escapeHtmlApp(iaResult.error || "erreur") + ") — décris ton repas en texte.</div>";

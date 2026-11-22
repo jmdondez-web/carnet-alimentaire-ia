@@ -1,15 +1,30 @@
-let currentPhotoBase64 = null;
+let currentPhotoBase64 = null;   // copie stockée (300×300) : historique, quota localStorage
+let currentPhotoAnalysis = null;  // copie analyse IA (plein cadre) : JAMAIS stockée
 
 export function getCurrentPhoto() {
   return currentPhotoBase64;
 }
 
+// Quelle copie envoyer à l'IA ? La haute définition si elle correspond au repas,
+// sinon la copie stockée. Pur, testé dans tests/run-tests.mjs.
+export function pickAnalysisPhoto(analysisCopy, storedCopy) {
+  return (typeof analysisCopy === "string" && analysisCopy) ? analysisCopy : storedCopy;
+}
+
+// Copie de l'IA (peut être null : repas édité, photo d'une session précédente…).
+export function getAnalysisPhoto() {
+  return currentPhotoAnalysis;
+}
+
 export function setCurrentPhoto(base64) {
   currentPhotoBase64 = base64;
+  // Photo imposée (édition d'un repas existant) : aucune copie HD correspondante.
+  currentPhotoAnalysis = null;
 }
 
 export function clearCurrentPhoto() {
   currentPhotoBase64 = null;
+  currentPhotoAnalysis = null;
 }
 
 export function takePhoto() {
@@ -70,11 +85,34 @@ function resizeToSquare(dataUrl, size = 300, quality = 0.75) {
   });
 }
 
+// Copie PLEIN CADRE pour l'analyse IA : le carré 300×300 coupait jusqu'à la
+// moitié du cadre et tuait le détail — cause principale des analyses photo
+// médiocres. Jamais stockée : elle ne vit que pendant la saisie (quota
+// localStorage inchangé) et part à l'IA uniquement le temps de l'analyse.
+function resizeForAnalysis(dataUrl, maxSide = 1024, quality = 0.85) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+      const w = Math.max(1, Math.round(img.width * scale));
+      const h = Math.max(1, Math.round(img.height * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+      resolve(canvas.toDataURL("image/jpeg", quality));
+    };
+    img.onerror = () => resolve(dataUrl); // dégradation : photo originale si décodage impossible
+    img.src = dataUrl;
+  });
+}
+
 function handlePhotoFile(file) {
   return new Promise((resolve) => {
     const reader = new FileReader();
     reader.onload = async (e) => {
       currentPhotoBase64 = await resizeToSquare(e.target.result);
+      currentPhotoAnalysis = await resizeForAnalysis(e.target.result);
       resolve(currentPhotoBase64);
     };
     reader.readAsDataURL(file);
