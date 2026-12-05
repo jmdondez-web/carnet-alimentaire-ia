@@ -1,7 +1,20 @@
 import { loadWaterHistory, saveWaterHistory, localDateISO } from './storage.js';
 
-// history : { "YYYY-MM-DD": [ {cl: 33, time: "2026-10-21T14:32:00"}, ... ] }
-// Migration automatique : ancien format { "YYYY-MM-DD": 153 } → [{cl:153, time:"12:00"}] conservé comme total du jour.
+// history : { "YYYY-MM-DD": [ {cl: 33, time: "14:32", type: "eau"}, ... ] }
+// Types de boissons : "eau" (hydratation, comptée dans l'objectif), "sucre" (sucrées), "alcool".
+// Migration : ancien format { "YYYY-MM-DD": 153 } → [{cl:153, time:"12:00"}], et entrées
+// sans champ `type` (versions antérieures) sont traitées comme de l'eau.
+export const DRINK_TYPES = {
+  eau: { emoji: "💧", label: "Eau", color: "var(--green)" },
+  sucre: { emoji: "🥤", label: "Boisson sucrée", color: "var(--amber)" },
+  alcool: { emoji: "🍷", label: "Alcool", color: "var(--red)" }
+};
+
+// Pur, testé : type de boisson connu sinon "eau" (compatibilité anciennes entrées).
+export function drinkTypeOf(entry) {
+  return (entry && DRINK_TYPES[entry.type]) ? entry.type : "eau";
+}
+
 let history = {};
 
 function migrateOld(entry) {
@@ -22,17 +35,24 @@ export function initWater() {
   if (changed) saveWaterHistory(history);
 }
 
-export function getWaterTotal(date = null) {
+// Pur, testé : totaux {eau, sucre, alcool} pour une date. `entries` injectable pour les tests.
+export function getDailyTotals(date = null, entries = null) {
   const targetDate = date || localDateISO();
-  const entries = history[targetDate] || [];
-  return entries.reduce((sum, e) => sum + (e.cl || 0), 0);
+  const list = entries !== null ? (entries || []) : (history[targetDate] || []);
+  const totals = { eau: 0, sucre: 0, alcool: 0 };
+  for (const e of list) totals[drinkTypeOf(e)] += (e.cl || 0);
+  return totals;
 }
 
-export function addWater(cl, date = null, time = null) {
+export function getWaterTotal(date = null) {
+  return getDailyTotals(date).eau;
+}
+
+export function addWater(cl, date = null, time = null, type = "eau") {
   const targetDate = date || localDateISO();
   const targetTime = time || new Date().toTimeString().slice(0, 5);
   if (!Array.isArray(history[targetDate])) history[targetDate] = migrateOld(history[targetDate]);
-  history[targetDate].push({ cl, time: targetTime });
+  history[targetDate].push({ cl, time: targetTime, type: drinkTypeOf({ type }) });
   saveWaterHistory(history);
   return getWaterTotal(targetDate);
 }
@@ -57,39 +77,52 @@ export function getWaterEntries(date = null) {
   return history[targetDate] || [];
 }
 
-export function updateWaterUI(totalElemId, progressElemId, date = null) {
-  const total = getWaterTotal(date);
+export function updateWaterUI(totalElemId, progressElemId, date = null, extrasElemId = null) {
+  const totals = getDailyTotals(date);
   const totalElem = document.getElementById(totalElemId);
   const progressElem = document.getElementById(progressElemId);
+  const extrasElem = extrasElemId ? document.getElementById(extrasElemId) : null;
 
-  if (totalElem) totalElem.innerText = total;
-  if (progressElem) progressElem.value = Math.min(total, 150);
+  if (totalElem) totalElem.innerText = totals.eau;
+  if (progressElem) progressElem.value = Math.min(totals.eau, 150);
+  if (extrasElem) {
+    const parts = [];
+    if (totals.sucre > 0) parts.push("🥤 " + totals.sucre + " cl");
+    if (totals.alcool > 0) parts.push("🍷 " + totals.alcool + " cl");
+    extrasElem.innerText = parts.join(" · ");
+  }
 }
 
-// Histogramme intra-journalier : une barre par prise d'eau, hauteur ∝ cl, heure dessous.
+// Histogramme intra-journalier : une barre par prise, couleur selon le type, heure dessous.
 export function renderWaterHistory(containerId) {
   const container = document.getElementById(containerId);
   if (!container) return;
 
   const entries = getWaterEntries();
-  const total = entries.reduce((s, e) => s + (e.cl || 0), 0);
+  const totals = getDailyTotals(null, entries);
 
   if (entries.length === 0) {
-    container.innerHTML = "<p class='water-hist-empty'>Aucune prise d'eau aujourd'hui</p>";
+    container.innerHTML = "<p class='water-hist-empty'>Aucune boisson enregistrée aujourd'hui</p>";
     return;
   }
+
+  const extras = [];
+  if (totals.sucre > 0) extras.push("🥤 " + totals.sucre + " cl sucré");
+  if (totals.alcool > 0) extras.push("🍷 " + totals.alcool + " cl alcool");
+  const extrasText = extras.length ? " · " + extras.join(" · ") : "";
 
   const maxCl = Math.max(...entries.map(e => e.cl || 0));
   const bars = entries.map(e => {
     const h = Math.max(8, Math.round((e.cl / maxCl) * 100));
-    return `<div class="water-hist-bar" title="${e.cl} cl à ${e.time}">
-      <div class="water-hist-col" style="height:${h}%"><span>${e.cl}</span></div>
+    const t = DRINK_TYPES[drinkTypeOf(e)];
+    return `<div class="water-hist-bar" title="${e.cl} cl · ${t.label} · ${e.time}">
+      <div class="water-hist-col" style="height:${h}%;background:${t.color}"><span>${e.cl}</span></div>
       <span class="water-hist-time">${e.time}</span>
     </div>`;
   }).join("");
 
   container.innerHTML =
-    `<h3>📊 Prises d'eau du jour <span class="water-hist-total">— ${total} cl au total</span></h3>
+    `<h3>📊 Boissons du jour <span class="water-hist-total">— ${totals.eau} cl d'eau${extrasText}</span></h3>
      <div class="water-hist">${bars}</div>
-     <p class="water-hist-scale">Hauteur ∝ quantité (20 / 33 / 50 cl) · heure de la prise dessous</p>`;
+     <p class="water-hist-scale">Hauteur ∝ quantité · couleur : eau 💧, sucré 🥤, alcool 🍷 · heure de la prise dessous</p>`;
 }

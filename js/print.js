@@ -3,6 +3,7 @@
 import * as Storage from './storage.js';
 import { localDateISO } from './storage.js';
 import { mealEmojiPrefix, mealAlertText } from './ui.js';
+import { drinkTypeOf } from './water.js';
 
 export function filterMealsByDays(meals, days, now) {
   const ref = now || Date.now();
@@ -19,10 +20,13 @@ export function waterRowsByDays(raw, days, now) {
   for (const entry of Object.entries(raw || {})) {
     const date = entry[0];
     const val = entry[1];
-    let total = 0;
-    if (Array.isArray(val)) total = val.reduce(function(s, e) { return s + (e.cl || 0); }, 0);
-    else if (typeof val === "number") total = val;
-    rows.push({ date: date, total: total });
+    const t = { eau: 0, sucre: 0, alcool: 0 };
+    if (Array.isArray(val)) {
+      for (const e of val) t[drinkTypeOf(e)] += (e.cl || 0);
+    } else if (typeof val === "number") {
+      t.eau = val; // ancien format : total du jour traité comme eau
+    }
+    rows.push({ date: date, eau: t.eau, sucre: t.sucre, alcool: t.alcool });
   }
   rows.sort(function(a, b) { return b.date.localeCompare(a.date); });
   if (days) {
@@ -67,7 +71,9 @@ async function render() {
 
   const meals = filterMealsByDays(Storage.loadRepas(), days);
   const water = waterRowsByDays(Storage.loadWaterHistory(), days);
-  const waterTotal = water.reduce(function(s, r) { return s + r.total; }, 0);
+  const waterTotal = water.reduce(function(s, r) { return s + r.eau; }, 0);
+  const sucreTotal = water.reduce(function(s, r) { return s + r.sucre; }, 0);
+  const alcoolTotal = water.reduce(function(s, r) { return s + r.alcool; }, 0);
   const version = await fetchVersion();
   const periodLabel = days ? days + " derniers jours" : "historique complet";
   document.getElementById("docMeta").textContent =
@@ -77,15 +83,15 @@ async function render() {
     " · Document éducatif, sans valeur médicale. Portions non détaillées : estimation.";
   let html = "";
 
-  html += "<h2>💧 Hydratation</h2>";
+  html += "<h2>💧 Boissons</h2>";
   if (water.length === 0) {
-    html += "<p>Aucune donnée d'eau sur la période.</p>";
+    html += "<p>Aucune donnée de boissons sur la période.</p>";
   } else {
-    html += "<table><tr><th>Jour</th><th>Total (cl)</th></tr>";
+    html += "<table><tr><th>Jour</th><th>Eau (cl)</th><th>Sucré (cl)</th><th>Alcool (cl)</th></tr>";
     for (const r of water) {
-      html += "<tr><td>" + escapeHtml(r.date) + "</td><td>" + r.total + "</td></tr>";
+      html += "<tr><td>" + escapeHtml(r.date) + "</td><td>" + r.eau + "</td><td>" + r.sucre + "</td><td>" + r.alcool + "</td></tr>";
     }
-    html += "<tr class='total-row'><td>Total période</td><td>" + waterTotal + " cl</td></tr></table>";
+    html += "<tr class='total-row'><td>Total période</td><td>" + waterTotal + " cl</td><td>" + sucreTotal + " cl</td><td>" + alcoolTotal + " cl</td></tr></table>";
   }
 
   html += "<h2>🍽️ Repas</h2>";

@@ -50,7 +50,7 @@ async function init() {
   // Rendu initial
   UI.renderMeals('mealsList');
   Dashboard.renderDashboard('pnnsDashboard', repasList);
-  Water.updateWaterUI('waterTotal', 'waterProgress');
+  Water.updateWaterUI('waterTotal', 'waterProgress', null, 'waterExtras');
   UI.updateTip(IA.getRandomTip(), 'pnnsTip');
   UISettings.showIAModeIndicator('iaModeIndicator');
 
@@ -73,7 +73,7 @@ async function init() {
     setTimeout(() => document.getElementById('detailed-meal-section').scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
   } else if (action === 'water') {
     Water.addWater(33);
-    Water.updateWaterUI('waterTotal', 'waterProgress');
+    Water.updateWaterUI('waterTotal', 'waterProgress', null, 'waterExtras');
     UI.showToast('33 cl ajoutés 💧');
   }
 
@@ -432,6 +432,8 @@ async function preAnalysePhoto(base64) {
   }
 }
 
+let currentDrinkType = "eau";
+
 function bindEvents() {
   // Voix
   document.getElementById("startVoiceBtn").onclick = () => {
@@ -472,17 +474,24 @@ function bindEvents() {
     }
   };
 
-  // Eau
+  // Boissons : type sélectionné (eau par défaut), boutons 20/33/50 cl
+  document.querySelectorAll(".water-type").forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll(".water-type").forEach(b => b.classList.remove("on"));
+      btn.classList.add("on");
+      currentDrinkType = btn.dataset.type;
+    };
+  });
   document.querySelectorAll(".water-btn").forEach(btn => {
     btn.onclick = () => {
-      Water.addWater(parseInt(btn.dataset.cl));
+      Water.addWater(parseInt(btn.dataset.cl), null, null, currentDrinkType);
 
-      Water.updateWaterUI('waterTotal', 'waterProgress');
+      Water.updateWaterUI('waterTotal', 'waterProgress', null, 'waterExtras');
     };
   });
   document.getElementById("resetWaterBtn").onclick = () => {
     Water.resetWater();
-    Water.updateWaterUI('waterTotal', 'waterProgress');
+    Water.updateWaterUI('waterTotal', 'waterProgress', null, 'waterExtras');
   };
   document.getElementById("waterHistoryBtn").onclick = () => {
     const panel = document.getElementById("waterHistoryPanel");
