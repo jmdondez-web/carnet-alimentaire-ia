@@ -9,7 +9,7 @@ import { classifyFinal } from "../js/voice.js";
 import { filterMealsByDays, waterRowsByDays } from "../js/print.js";
 import { drinkTypeOf, getDailyTotals } from "../js/water.js";
 import { computeStats, critiqueLocale, formatCritiqueIA, FAMILLES } from "../js/trends.js";
-import { extractPhotoVerdict } from "../js/ia-external.js";
+import { extractPhotoVerdict, drinksContext } from "../js/ia-external.js";
 import { matchInteractions } from "../js/ia.js";
 import { hasExternalWarning } from "../js/ia.js";
 import { showInteractionBadge, leadingEmoji, mealEmojiPrefix, mealAlertText } from "../js/ui.js";
@@ -289,6 +289,18 @@ test("absence de tag → verdict null, texte intact (aucune invention côté cli
   const r = extractPhotoVerdict("Analyse simple sans tag");
   assert.equal(r.verdict, null);
   assert.equal(r.analysis, "Analyse simple sans tag");
+});
+
+// Contexte boissons du jour envoyé à l'IA avec l'analyse du repas — pur, testé.
+test("drinksContext : rien à signaler → chaîne vide (aucune ligne ajoutée au prompt)", () => {
+  assert.equal(drinksContext(null), "");
+  assert.equal(drinksContext({}), "");
+  assert.equal(drinksContext({ eau: 0, sucre: 0, alcool: 0 }), "");
+});
+test("drinksContext : catégories non nulles seulement, format compact", () => {
+  assert.equal(drinksContext({ eau: 83, sucre: 0, alcool: 0 }), "Boissons du jour : 💧 83 cl d'eau");
+  assert.equal(drinksContext({ eau: 83, sucre: 33, alcool: 25 }), "Boissons du jour : 💧 83 cl d'eau · 🥤 33 cl de boissons sucrées · 🍷 25 cl d'alcool");
+  assert.ok(!drinksContext({ eau: 0, sucre: 50, alcool: 0 }).includes("💧"));
 });
 
 // Emoji du libellé d'une chip « sur le pouce » — le repas enregistré

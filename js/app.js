@@ -280,7 +280,10 @@ async function analyseInBackground(meal, photoForAnalysis) {
   try {
     // L'IA reçoit la copie HD si elle correspond à la photo du repas, sinon la copie stockée.
     const photoForIA = Camera.pickAnalysisPhoto(photoForAnalysis, meal.photo);
-    const iaResult = await IA.analyseRepas(meal.text, photoForIA, userMeds, healthConditions, allergies);
+    // Boissons du jour du repas (pas forcément aujourd'hui si re-analyse d'un ancien repas).
+    const mealDate = (meal.datetime || "").slice(0, 10) || null;
+    const drinkTotals = Water.getDailyTotals(mealDate);
+    const iaResult = await IA.analyseRepas(meal.text, photoForIA, userMeds, healthConditions, allergies, drinkTotals);
     if (iaResult.success && meal.photo && iaResult.photoVerdict && iaResult.photoVerdict !== "ok") {
       showPhotoNotice(iaResult.photoVerdict);
     }
@@ -415,7 +418,7 @@ async function preAnalysePhoto(base64) {
   box.style.display = "block";
   box.innerHTML = "<div class='pre-analysis-head'>🤖 Analyse de la photo en cours…</div>";
   try {
-    const iaResult = await IA.analyseRepas("(photo)", Camera.pickAnalysisPhoto(Camera.getAnalysisPhoto(), base64), Medications.getMeds(), Storage.loadHealthConditions(), Storage.loadAllergies());
+    const iaResult = await IA.analyseRepas("(photo)", Camera.pickAnalysisPhoto(Camera.getAnalysisPhoto(), base64), Medications.getMeds(), Storage.loadHealthConditions(), Storage.loadAllergies(), Water.getDailyTotals());
     if (token !== preAnalysisToken) return; // photo changée ou retirée entre-temps
     if (!iaResult.success) {
       box.innerHTML = "<div class='pre-analysis-head'>⚠️ Analyse indisponible (" + escapeHtmlApp(iaResult.error || "erreur") + ") — décris ton repas en texte.</div>";

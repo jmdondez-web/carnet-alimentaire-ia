@@ -22,6 +22,7 @@ const SYSTEM_PROMPT = [
   "- Adapter le commentaire éducatif aux problèmes de santé déclarés (ex. hypertension → sel), sans diagnostic ni posologie.",
   "- Si aucune interaction ni allergène : \"Aucune interaction connue détectée.\"",
   "",
+  "- Contexte boissons : si une ligne « Boissons du jour » est fournie, tu peux la prendre en compte brièvement (hydratation, sucres, alcool), de façon éducative et sans jugement.",
   "Ce que tu ne fais pas : diagnostic, prescription, dosage de médicaments, comptage calorique, suggestion de menus.",
   "",
   "PHOTO :",
@@ -38,14 +39,28 @@ const SYSTEM_PROMPT = [
   "Réponse courte (5 lignes max), en français."
 ].join("\n");
 
-function buildMessages(mealText, userMeds, healthConditions, allergies) {
+// Contexte boissons du jour, pur et testé : "" si rien à signaler, sinon
+// une ligne compacte avec seulement les catégories non nulles.
+// Ex. { eau: 83, sucre: 0, alcool: 25 } → "Boissons du jour : 💧 83 cl d'eau · 🍷 25 cl d'alcool"
+export function drinksContext(totals) {
+  const t = totals || {};
+  const parts = [];
+  if (t.eau > 0) parts.push("💧 " + t.eau + " cl d'eau");
+  if (t.sucre > 0) parts.push("🥤 " + t.sucre + " cl de boissons sucrées");
+  if (t.alcool > 0) parts.push("🍷 " + t.alcool + " cl d'alcool");
+  return parts.length ? "Boissons du jour : " + parts.join(" · ") : "";
+}
+
+function buildMessages(mealText, userMeds, healthConditions, allergies, drinksLine) {
   const medsText = (userMeds || []).map(m => m.displayName + " (" + (m.condition || '') + ")").join(", ");
   const conditionsText = (healthConditions || []).join(", ");
   const allergiesText = (allergies || []).join(", ");
-  return "Repas : " + (mealText || "Pas de description texte") + "\n" +
+  let prompt = "Repas : " + (mealText || "Pas de description texte") + "\n" +
          "Médicaments : " + (medsText || "Aucun") + "\n" +
          "Problèmes de santé : " + (conditionsText || "Aucun") + "\n" +
          "Allergies/intolérances : " + (allergiesText || "Aucune");
+  if (drinksLine) prompt += "\n" + drinksLine;
+  return prompt;
 }
 
 // Extraction du verdict de reconnaissance photo — pur, testé dans tests/run-tests.mjs.
@@ -58,14 +73,14 @@ export function extractPhotoVerdict(raw) {
   return { analysis: analysis, verdict: verdict };
 }
 
-export async function analyseRepas(mealText, photoBase64, userMeds, healthConditions = [], allergies = []) {
+export async function analyseRepas(mealText, photoBase64, userMeds, healthConditions = [], allergies = [], drinkTotals = null) {
   const settings = getIASettings();
   if (settings.mode !== "external") {
     return { success: false, error: "Mode externe non activé" };
   }
 
   const config = getAPIConfig();
-  const userPrompt = buildMessages(mealText, userMeds, healthConditions, allergies);
+  const userPrompt = buildMessages(mealText, userMeds, healthConditions, allergies, drinksContext(drinkTotals));
 
   // Deux chemins, mêmes messages :
   // 1. Clé personnelle présente → appel direct à Mistral (utile hors LXC).
