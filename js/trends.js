@@ -5,6 +5,7 @@ import * as Storage from './storage.js';
 import { localDateISO } from './storage.js';
 import { getIASettings, hasValidAPIKey } from './ia-settings.js';
 import { analyseTendances } from './ia-external.js';
+import { drinkTypeOf } from './water.js';
 
 // HYPOTHÈSE PORTEUR DU PRODUIT : sans grammage indiqué, chaque aliment mentionné
 // compte pour UNE portion individuelle standard (ex. 1 part de fruit, 1 tranche de pain).
@@ -58,16 +59,27 @@ export function computeStats(days, data, now) {
   });
 
   let waterSum = 0;
+  let alcoolJours = 0;
   const waterDates = [];
   for (const entry of Object.entries(waterRaw)) {
-    const total = Array.isArray(entry[1])
-      ? entry[1].reduce(function(s, e) { return s + (e.cl || 0); }, 0)
-      : (typeof entry[1] === "number" ? entry[1] : 0);
     if (days) {
       const lim = localDateISO(new Date(ref - days * 86400000));
       if (entry[0] < lim) continue;
     }
-    waterSum += total;
+    let jourEau = 0;
+    let jourAlcool = 0;
+    if (Array.isArray(entry[1])) {
+      for (const e of entry[1]) {
+        const t = drinkTypeOf(e);
+        if (t === "eau") jourEau += (e.cl || 0);
+        else if (t === "alcool") jourAlcool += (e.cl || 0);
+      }
+    } else if (typeof entry[1] === "number") {
+      jourEau = entry[1]; // ancien format : total du jour traité comme eau
+    }
+    if (jourEau + jourAlcool <= 0 && !Array.isArray(entry[1])) continue;
+    waterSum += jourEau;
+    if (jourAlcool > 0) alcoolJours += 1;
     waterDates.push(entry[0]);
   }
 
@@ -91,6 +103,7 @@ export function computeStats(days, data, now) {
     famCounts: famCounts,
     avgRepas: filtered.length / nbJours,
     avgEau: waterSum / nbJours,
+    alcoolJours: alcoolJours,
     alertes: filtered.filter(function(m) { return !!m.interactionDetected; }).length
   };
 }
@@ -116,6 +129,9 @@ export function critiqueLocale(stats) {
       L.push("- Hydratation moyenne de " + Math.round(stats.avgEau) + " cl/jour sur tes jours d'utilisation, en dessous du repère (~150 cl/jour).");
     } else if (stats.avgEau >= 150) {
       L.push("- Hydratation moyenne conforme au repère (~150 cl/jour).");
+    }
+    if (stats.alcoolJours > 0) {
+      L.push("- Alcool relevé sur " + stats.alcoolJours + " jour(s) de la période (suivi éducatif, sans jugement).");
     }
     if (stats.alertes > 0) {
       L.push("- " + stats.alertes + " alerte(s) d'interaction ou allergène relevée(s) dans l'historique.");
@@ -143,6 +159,7 @@ export function buildExternalPrompt(stats) {
   return "Période analysée : " + stats.days + " jours (jours avec données : " + stats.joursUtilisation + ")\n" +
     "Repas enregistrés : " + stats.meals.length + " (" + stats.avgRepas.toFixed(1) + "/jour d'utilisation)\n" +
     "Eau moyenne : " + Math.round(stats.avgEau) + " cl/jour d'utilisation (repère ~150 cl)\n" +
+    (stats.alcoolJours > 0 ? "Alcool relevé sur " + stats.alcoolJours + " jour(s) de la période\n" : "") +
     "Alertes d'interactions relevées : " + stats.alertes + "\n" +
     "HYPOTHÈSE : en l'absence de grammage indiqué, considère chaque aliment comme une portion individuelle standard.\n" +
     "Familles d'aliments détectées :\n" + famText + "\n\n" +

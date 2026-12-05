@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { classifyFinal } from "../js/voice.js";
 import { filterMealsByDays, waterRowsByDays } from "../js/print.js";
+import { drinkTypeOf, getDailyTotals } from "../js/water.js";
 import { computeStats, critiqueLocale, formatCritiqueIA, FAMILLES } from "../js/trends.js";
 import { extractPhotoVerdict } from "../js/ia-external.js";
 import { matchInteractions } from "../js/ia.js";
@@ -71,13 +72,36 @@ const waterRaw = {
 };
 test("eau : somme par jour, format ancien (nombre) toléré", () => {
   const rows = waterRowsByDays({ "2026-11-02": 83, "2026-08-01": 10 }, 0, NOW);
-  assert.equal(rows[0].total, 83);
+  assert.equal(rows[0].eau, 83);
+  assert.equal(rows[0].sucre, 0);
 });
 test("eau : filtre période", () => {
   const rows = waterRowsByDays(waterRaw, 7, NOW);
   assert.equal(rows.length, 2);
-  assert.equal(rows[0].total, 20);
-  assert.equal(rows[1].total, 83);
+  assert.equal(rows[0].eau, 20);
+  assert.equal(rows[1].eau, 83);
+});
+test("boissons : répartition eau / sucré / alcool par jour", () => {
+  const raw = {
+    "2026-11-02": [{ cl: 33 }, { cl: 33, type: "sucre" }, { cl: 12, type: "alcool" }, { cl: 50, type: "inconnu" }]
+  };
+  const rows = waterRowsByDays(raw, 0, NOW);
+  // sans type → eau ; type inconnu → eau (robustesse)
+  assert.equal(rows[0].eau, 83);
+  assert.equal(rows[0].sucre, 33);
+  assert.equal(rows[0].alcool, 12);
+});
+test("drinkTypeOf : type manquant, inconnu ou null → eau", () => {
+  assert.equal(drinkTypeOf({ cl: 33 }), "eau");
+  assert.equal(drinkTypeOf({ cl: 33, type: "inconnu" }), "eau");
+  assert.equal(drinkTypeOf(null), "eau");
+  assert.equal(drinkTypeOf({ cl: 33, type: "alcool" }), "alcool");
+});
+test("getDailyTotals : entrées mixtes → totaux par type", () => {
+  const t = getDailyTotals("2026-11-02", [
+    { cl: 50 }, { cl: 33, type: "eau" }, { cl: 33, type: "sucre" }, { cl: 25, type: "alcool" }
+  ]);
+  assert.deepEqual(t, { eau: 83, sucre: 33, alcool: 25 });
 });
 
 console.log("Tendances :");
@@ -126,6 +150,28 @@ test("stats : 1 seul jour d'essai → moyennes NON diluées par la période de 3
   assert.equal(s.joursUtilisation, 1);
   assert.equal(s.avgRepas, 3);        // 3 repas ce jour-là → 3/jour, pas 0,1
   assert.equal(s.avgEau, 150);        // 150 cl ce jour-là → 150 cl/jour, pas 5
+});
+test("stats : boisson alcool non comptée dans avgEau, alcoolJours correct", () => {
+  const dataAlc = {
+    meals: [{ datetime: "2026-11-02T12:00", text: "soupe de légumes" }],
+    water: {
+      "2026-11-02": [{ cl: 100 }, { cl: 125, type: "alcool" }],
+      "2026-10-25": [{ cl: 80, type: "alcool" }]
+    }
+  };
+  const s = computeStats(30, dataAlc, NOW);
+  // 100 cl d'eau sur l'étendue 10/25 → 02/11 (9 jours) ; l'alcool (205 cl) n'est PAS compté comme hydratation
+  assert.equal(Math.round(s.avgEau), Math.round(100 / 9));
+  assert.equal(s.alcoolJours, 2);
+});
+test("critique locale : mentionne l'alcool si présent", () => {
+  const dataAlc = {
+    meals: [{ datetime: "2026-11-02T12:00", text: "soupe de légumes" }],
+    water: { "2026-11-02": [{ cl: 100 }, { cl: 125, type: "alcool" }] }
+  };
+  const s = computeStats(30, dataAlc, NOW);
+  const txt = critiqueLocale(s);
+  assert.ok(txt.includes("Alcool relevé sur 1 jour(s)"));
 });
 test("critique locale : mentionne l'hypothèse portion standard", () => {
   const s = computeStats(30, data30, NOW);

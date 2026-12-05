@@ -42,20 +42,25 @@
     <!-- SECTION EAU (condensée) -->
     <div class="water-section">
       <h2>💧 Suivi d'eau</h2>
+      <div class="water-types">
+        <button class="water-type on" data-type="eau">💧 Eau</button>
+        <button class="water-type" data-type="sucre">🥤 Sucré</button>
+        <button class="water-type" data-type="alcool">🍷 Alcool</button>
+      </div>
       <div class="water-buttons">
         <button class="water-btn" data-cl="20">
-          <span class="btn-emoji">💧</span> 20 cl
+          <span class="btn-emoji">🥛</span> 20 cl
         </button>
         <button class="water-btn" data-cl="33">
-          <span class="btn-emoji">🥤</span> 33 cl
+          <span class="btn-emoji">🥛</span> 33 cl
         </button>
         <button class="water-btn" data-cl="50">
-          <span class="btn-emoji">🍼</span> 50 cl
+          <span class="btn-emoji">🥛</span> 50 cl
         </button>
       </div>
       <div class="water-today">
         <span>Aujourd'hui : </span>
-        <strong id="waterTotal">0</strong> <span>cl</span>
+        <strong id="waterTotal">0</strong> <span>cl d'eau</span> <span id="waterExtras" class="water-extras"></span>
         <button id="resetWaterBtn" class="small-btn reset-water">↺</button>
         <button id="waterHistoryBtn" class="link-btn">📊</button>
       </div>

@@ -79,6 +79,10 @@ body.dark .card, body.dark .dashboard-section > div, body.dark .water-section > 
 .water-buttons { display:flex; gap:var(--sp-1); margin-bottom:var(--sp-2); }
 .water-btn { flex:1; border:1px solid var(--green); color:var(--green); background:var(--card); border-radius:20px; padding:9px 13px; font-size:var(--fs-md); cursor:pointer; font-family:inherit; }
 .water-btn:active { transform:scale(.96); }
+.water-types { display:flex; gap:var(--sp-1); margin-bottom:var(--sp-2); }
+.water-type { flex:1; padding:6px 4px; border-radius:10px; font-size:var(--fs-sm); cursor:pointer; font-family:inherit; background:var(--card); color:var(--muted); border:1.5px solid var(--muted); }
+.water-type.on { border-color:var(--green); color:var(--green); background:var(--green-soft); font-weight:600; }
+.water-extras { font-size:var(--fs-sm); color:var(--muted); }
 .water-today { display:flex; align-items:center; gap:var(--sp-1); font-size:var(--fs-md); }
 .water-today strong { font-size:var(--fs-lg); }
 .reset-water { font-size:var(--fs-md); }
