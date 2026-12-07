@@ -60,7 +60,7 @@
       </div>
       <div class="water-today">
         <span>Aujourd'hui : </span>
-        <strong id="waterTotal">0</strong> <span>cl d'eau</span> <span id="waterExtras" class="water-extras"></span>
+        <strong id="waterTotal">0</strong> <span>/ 150 cl</span> <span id="waterExtras" class="water-extras"></span>
         <button id="resetWaterBtn" class="small-btn reset-water">↺</button>
         <button id="waterHistoryBtn" class="link-btn">📊</button>
       </div>
@@ -136,19 +136,13 @@
       <button id="closeAlertBtn" class="close-alert">✖️</button>
     </div>
 
-    <!-- HISTORIQUE -->
+    <!-- HISTORIQUE : page dédiée -->
     <div class="meals-section">
-      <div class="section-header">
-        <h2>📋 Historique</h2>
-        <div class="toolbar">
-          <button id="exportBtn" class="icon-small-btn" title="Exporter JSON">📎</button>
-          <button id="exportReadableBtn" class="icon-small-btn" title="Exporter texte">📄</button>
-          <button id="printNavBtn" class="icon-small-btn" title="Imprimer / PDF (repas + eau)">🖨️</button>
-          <button id="trendsNavBtn" class="icon-small-btn" title="Tendances & critiques">📈</button>
-          <button id="clearAllBtn" class="icon-small-btn danger" title="Effacer tout">🗑️</button>
-        </div>
-      </div>
-      <ul id="mealsList"></ul>
+      <button id="historyNavBtn" class="nav-card" aria-label="Ouvrir l'historique">
+        <span class="nav-card-icon">📋</span>
+        <span class="nav-card-text"><strong>Historique</strong><small id="histCount"></small></span>
+        <span class="nav-card-caret">▶</span>
+      </button>
     </div>
 
     <!-- FOOTER RGPD -->

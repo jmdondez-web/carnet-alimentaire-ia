@@ -290,3 +290,15 @@ body.dark .dash-details > div { border-color:rgba(255,255,255,.05); }
   cursor: pointer;
 }
 .meal-delete-btn:hover { background: rgba(180, 83, 9, 0.12); }
+
+/* ========== BOUTON HISTORIQUE (page dédiée) ========== */
+.nav-card { width:100%; display:flex; align-items:center; gap:var(--sp-2); padding:var(--sp-2) var(--sp-3); background:var(--card); border:1px solid rgba(0,0,0,.04); border-radius:var(--radius); box-shadow:var(--shadow); cursor:pointer; font-family:inherit; font-size:var(--fs-md); color:var(--text); text-align:left; }
+.nav-card:active { transform:scale(.98); }
+.nav-card-icon { font-size:var(--fs-xl); }
+.nav-card-text { flex:1; display:flex; flex-direction:column; }
+.nav-card-text small { color:var(--muted); font-size:var(--fs-sm); }
+.nav-card-caret { color:var(--muted); font-size:var(--fs-sm); }
+body.dark .nav-card { border-color:rgba(255,255,255,.05); }
+
+/* ========== PAGE HISTORIQUE ========== */
+.hist-summary { font-size:var(--fs-sm); color:var(--muted); margin:0 0 var(--sp-2); }
