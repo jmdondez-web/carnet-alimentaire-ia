@@ -6,7 +6,6 @@ import * as IA from './ia.js';
 import * as Voice from './voice.js';
 import * as Camera from './camera.js';
 import * as UI from './ui.js';
-import * as Export from './export.js';
 import * as PWA from './pwa.js';
 import * as Navigation from './navigation.js';
 import * as UISettings from './ui-settings.js';
@@ -15,6 +14,12 @@ import * as MealModes from './meal-modes.js';
 import { getIASettings } from './ia-settings.js';
 
 let repasList = [];
+
+// Compteur affiché sur le bouton « Historique » de l'accueil (page dédiée désormais)
+function updateHistCount() {
+  const el = document.getElementById("histCount");
+  if (el) el.textContent = repasList.length === 0 ? "aucun repas" : repasList.length + (repasList.length > 1 ? " repas" : " repas");
+}
 
 // Version déployée — version.txt (date + commit, généré par update.sh) prioritaire,
 // manifest.json en repli. Distingue plusieurs déploiements le même jour.
@@ -49,6 +54,7 @@ async function init() {
 
   // Rendu initial
   UI.renderMeals('mealsList');
+  updateHistCount();
   Dashboard.renderDashboard('pnnsDashboard', repasList);
   Water.updateWaterUI('waterTotal', 'waterProgress', null, 'waterExtras');
   UI.updateTip(IA.getRandomTip(), 'pnnsTip');
@@ -139,6 +145,13 @@ async function init() {
 
   bindEvents();
   Navigation.initNavigation();
+
+  // Édition demandée depuis la page historique : ✏️ y renvoie vers index.html?edit=ID
+  const editParam = new URLSearchParams(window.location.search).get('edit');
+  if (editParam) {
+    const editId = Number(editParam);
+    if (repasList.some(m => m.id === editId)) startEditMeal(editId);
+  }
 }
 
 async function saveCurrentMeal() {
@@ -217,6 +230,7 @@ async function saveCurrentMeal() {
   Storage.saveRepas(repasList);
   UI.setRepasList(repasList);
   UI.renderMeals('mealsList');
+  updateHistCount();
   Dashboard.renderDashboard('pnnsDashboard', repasList);
   UI.showToast('Repas ajouté ✓');
   UI.updateTip(IA.getRandomTip(), 'pnnsTip');
@@ -246,6 +260,7 @@ function saveQuickMeal(meal) {
   Storage.saveRepas(repasList);
   UI.setRepasList(repasList);
   UI.renderMeals('mealsList');
+  updateHistCount();
   Dashboard.renderDashboard('pnnsDashboard', repasList);
   UI.showToast(`Repas ajouté ✓ ${meal.label}`);
   UI.updateTip(IA.getRandomTip(), 'pnnsTip');
@@ -369,22 +384,6 @@ function startEditMeal(id) {
   UI.showToast("Modification du repas — corrige puis mets à jour");
 }
 
-// Suppression d'un repas de l'historique (bouton 🗑️ à côté de ✏️)
-function deleteMeal(id) {
-  const meal = repasList.find(m => m.id === id);
-  if (!meal) return;
-  const label = meal.text === "(photo)" ? "ce repas" : "« " + (meal.text || "").slice(0, 40) + ((meal.text || "").length > 40 ? "…" : "") + " »";
-  if (!window.confirm("Supprimer " + label + " ?")) return;
-  const newList = Storage.removeMealFromList(repasList, id);
-  Storage.saveRepas(newList);
-  repasList = newList;
-  if (editingMealId === id) resetEditUI();
-  UI.setRepasList(newList);
-  UI.renderMeals('mealsList');
-  Dashboard.renderDashboard('pnnsDashboard', newList);
-  UI.showToast("Repas supprimé ✓");
-}
-
 function cancelEdit() {
   document.getElementById("mealText").value = "";
   document.getElementById("mealDatetime").value = "";
@@ -456,26 +455,11 @@ function bindEvents() {
   document.getElementById("saveMealBtn").onclick = saveCurrentMeal;
   // Édition d'un repas de l'historique (bouton ✏️)
   UI.setMealEditHandler(startEditMeal);
-  UI.setMealDeleteHandler(deleteMeal);
   document.getElementById("cancelEditBtn").onclick = cancelEdit;
 
-  // Export
-  document.getElementById("exportBtn").onclick = () => Export.exportJSON(repasList);
-  document.getElementById("exportReadableBtn").onclick = () => Export.exportReadable(repasList);
-  // Impression (PDF ou imprimante) + page tendances
-  document.getElementById("printNavBtn").onclick = () => { window.location.href = "print.html"; };
-  document.getElementById("trendsNavBtn").onclick = () => { window.location.href = "tendances.html"; };
-
-  // Effacer tout
-  document.getElementById("clearAllBtn").onclick = () => {
-    if (confirm("Effacer tout l'historique des repas ?")) {
-      repasList = [];
-      Storage.saveRepas(repasList);
-      UI.setRepasList(repasList);
-      UI.renderMeals('mealsList');
-      Dashboard.renderDashboard('pnnsDashboard', repasList);
-    }
-  };
+  // Historique : page dédiée (export, impression, tendances, effacement y vivent)
+  const historyNavBtn = document.getElementById("historyNavBtn");
+  if (historyNavBtn) historyNavBtn.onclick = () => { window.location.href = "history.html"; };
 
   // Boissons : type sélectionné (eau par défaut), boutons 20/33/50 cl
   document.querySelectorAll(".water-type").forEach(btn => {

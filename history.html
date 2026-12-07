@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Carnet Alimentaire - Historique</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📘</text></svg>">
+  <meta name="theme-color" content="#2E7D32">
+</head>
+<body>
+  <div class="app-container">
+    <!-- HEADER -->
+    <header class="main-header">
+      <button id="backToHomeBtn" class="icon-btn back-icon" aria-label="Retour">←</button>
+      <div class="header-title">
+        <h1>📋 Historique</h1>
+        <p class="subtitle">Repas enregistrés</p>
+      </div>
+      <div style="width: 40px;"></div>
+    </header>
+
+    <!-- LISTE DES REPAS -->
+    <div class="meals-section">
+      <div class="section-header">
+        <h2>🍽️ Repas</h2>
+        <div class="toolbar">
+          <button id="exportBtn" class="icon-small-btn" title="Exporter JSON">📎</button>
+          <button id="exportReadableBtn" class="icon-small-btn" title="Exporter texte">📄</button>
+          <button id="printNavBtn" class="icon-small-btn" title="Imprimer / PDF (repas + eau)">🖨️</button>
+          <button id="trendsNavBtn" class="icon-small-btn" title="Tendances & critiques">📈</button>
+          <button id="clearAllBtn" class="icon-small-btn danger" title="Effacer tout">🗑️</button>
+        </div>
+      </div>
+      <p class="hist-summary" id="histSummary"></p>
+      <ul id="mealsList"></ul>
+    </div>
+
+    <!-- FOOTER RGPD -->
+    <footer class="privacy-footer">
+      <details>
+        <summary>🔒 Confidentialité & RGPD</summary>
+        <div class="privacy-content">
+          <p>• Toutes vos données restent sur votre téléphone.<br>
+          • Vous pouvez supprimer ou exporter vos données à tout moment.<br>
+          • Aucune donnée n'est vendue ou partagée.</p>
+          <p><a href="about.html">ℹ️ À propos : cadre, sources, IA et limites</a></p>
+        </div>
+      </details>
+    </footer>
+  </div>
+
+  <script type="module" src="js/history.js"></script>
+</body>
+</html>
