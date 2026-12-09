@@ -26,17 +26,20 @@ const SYSTEM_PROMPT = [
   "Ce que tu ne fais pas : diagnostic, prescription, dosage de médicaments, comptage calorique, suggestion de menus.",
   "",
   "PHOTO :",
-  "- La photo est ta source primaire : base ta réponse sur ce que tu VOIS ; liste les aliments identifiés sur une ligne compacte, puis tes observations. La description texte est un complément d'information, pas une correction.",
-  "- Identifie seulement ce qui est certain. Pour tout aliment douteux, écris explicitement « je ne peux pas identifier [zone] ». Ne devine jamais, n'invente jamais un aliment.",
-  "- Termine par une dernière ligne au format EXACT (sans autre texte après) :",
+  "- La photo est ta source primaire : base ta réponse sur ce que tu VOIS. La description texte est un complément d'information, pas une correction.",
+  "- Liste chaque élément identifié sur SA PROPRE ligne : « • [aliment] — confiance : élevée|moyenne|faible ». Le niveau de confiance est OBLIGATOIRE sur chaque ligne.",
+  "- Pour tout élément douteux : « ❓ [zone de la photo] — je ne peux pas identifier ». Ne devine jamais, n'invente jamais un aliment.",
+  "- S'il reste un doute, ajoute UNE SEULE ligne au format EXACT : « [QUESTION] ta question la plus utile pour trancher » (ex : la sauce est-elle une vinaigrette ?). Pas de ligne [QUESTION] si tout est identifié.",
+  "- Termine par deux lignes au format EXACT (dans cet ordre, sans autre texte après) :",
+  "  [REPAS] liste compacte des aliments identifiés, séparés par des virgules (sans niveau de confiance)",
   "  [VERDICT] ok          ← assiette entièrement identifiée",
   "  [VERDICT] partielle   ← certains éléments n'ont pas pu être identifiés",
   "  [VERDICT] impossible  ← plat ou photo non exploitable",
-  "  La ligne [VERDICT] n'apparaît QUE si une photo est fournie.",
+  "  Les lignes [REPAS] et [VERDICT] n'apparaissent QUE si une photo est fournie.",
   "",
   "- Repas sans description texte ni photo exploitable : réponds uniquement \"Repas non exploitable. Décris ton repas en texte.\"",
   "",
-  "Réponse courte (5 lignes max), en français."
+  "Réponse courte (10 lignes max), en français."
 ].join("\n");
 
 // Contexte boissons du jour, pur et testé : "" si rien à signaler, sinon
@@ -63,14 +66,27 @@ function buildMessages(mealText, userMeds, healthConditions, allergies, drinksLi
   return prompt;
 }
 
-// Extraction du verdict de reconnaissance photo — pur, testé dans tests/run-tests.mjs.
-// Retire la ligne [VERDICT] du texte affiché et la renvoie à part.
+// Extraction des balises de la réponse photo — pur, testé dans tests/run-tests.mjs.
+// Retire [REPAS], [QUESTION] et [VERDICT] du texte affiché et les renvoie à part :
+//   - verdict  : fiabilité globale de la reconnaissance,
+//   - repas    : liste compacte des aliments identifiés (candidats à confirmer),
+//   - question : question de clarification quand l'IA reste incertaine.
+// Le client n'invente rien : balise absente → champ null.
 export function extractPhotoVerdict(raw) {
   const text = raw || "";
   const m = text.match(/\[VERDICT\]\s*(ok|partielle|impossible)/i);
   const verdict = m ? m[1].toLowerCase() : null;
-  const analysis = text.replace(/\[VERDICT\][^\n]*$/im, "").trim();
-  return { analysis: analysis, verdict: verdict };
+  const rm = text.match(/\[REPAS\]\s*(.+)$/im);
+  const repas = rm ? rm[1].trim() : null;
+  const qm = text.match(/\[QUESTION\]\s*(.+)$/im);
+  const question = qm ? qm[1].trim() : null;
+  const analysis = text
+    .replace(/\[QUESTION\][^\n]*$/im, "")
+    .replace(/\[REPAS\][^\n]*$/im, "")
+    .replace(/\[VERDICT\][^\n]*$/im, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return { analysis: analysis, verdict: verdict, repas: repas, question: question };
 }
 
 export async function analyseRepas(mealText, photoBase64, userMeds, healthConditions = [], allergies = [], drinkTotals = null) {
@@ -144,7 +160,7 @@ export async function analyseRepas(mealText, photoBase64, userMeds, healthCondit
     }
 
     const parsed = extractPhotoVerdict(data.choices?.[0]?.message?.content || "Analyse non disponible");
-    return { success: true, analysis: parsed.analysis, photoVerdict: parsed.verdict };
+    return { success: true, analysis: parsed.analysis, photoVerdict: parsed.verdict, photoRepas: parsed.repas, photoQuestion: parsed.question };
   } catch(e) {
     return { success: false, error: e.message };
   }

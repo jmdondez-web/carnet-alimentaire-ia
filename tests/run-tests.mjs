@@ -291,6 +291,28 @@ test("absence de tag → verdict null, texte intact (aucune invention côté cli
   assert.equal(r.analysis, "Analyse simple sans tag");
 });
 
+console.log("Reconnaissance photo (candidats + question) :");
+test("[REPAS] et [QUESTION] extraits et retirés du texte affiché", () => {
+  const r = extractPhotoVerdict("• Salade — confiance : élevée\n❓ sauce brune — je ne peux pas identifier\n[QUESTION] La sauce est-elle une vinaigrette ?\n[REPAS] salade, poulet\n[VERDICT] partielle");
+  assert.equal(r.verdict, "partielle");
+  assert.equal(r.repas, "salade, poulet");
+  assert.equal(r.question, "La sauce est-elle une vinaigrette ?");
+  assert.ok(!r.analysis.includes("[REPAS]"));
+  assert.ok(!r.analysis.includes("[QUESTION]"));
+  assert.ok(r.analysis.includes("Salade"));
+});
+test("photo sans doute → repas extrait, question null", () => {
+  const r = extractPhotoVerdict("• Poulet — confiance : élevée\n[REPAS] poulet, riz\n[VERDICT] ok");
+  assert.equal(r.repas, "poulet, riz");
+  assert.equal(r.question, null);
+  assert.equal(r.verdict, "ok");
+});
+test("absence de balises → repas et question null (aucune invention côté client)", () => {
+  const r = extractPhotoVerdict("Analyse simple sans tag");
+  assert.equal(r.repas, null);
+  assert.equal(r.question, null);
+});
+
 // Contexte boissons du jour envoyé à l'IA avec l'analyse du repas — pur, testé.
 test("drinksContext : rien à signaler → chaîne vide (aucune ligne ajoutée au prompt)", () => {
   assert.equal(drinksContext(null), "");
