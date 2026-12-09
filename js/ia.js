@@ -165,7 +165,9 @@ export async function analyseRepas(mealText, photoBase64, userMeds, healthCondit
         interaction: hasExternalWarning(externalResult.analysis) ? { message: externalResult.analysis, gravite: "attention", source: "external" } : null,
         source: "external",
         provider: settings.provider,
-        photoVerdict: externalResult.photoVerdict || null
+        photoVerdict: externalResult.photoVerdict || null,
+        photoRepas: externalResult.photoRepas || null,
+        photoQuestion: externalResult.photoQuestion || null
       };
     } else {
       const localResult = analyseLocal(mealText, userMeds, healthConditions, allergies, "local (fallback)");

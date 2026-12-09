@@ -424,8 +424,28 @@ async function preAnalysePhoto(base64) {
       return;
     }
     const badge = iaResult.source === "external" ? "🤖 IA externe — Mistral" : "🔍 Analyse locale";
-    box.innerHTML = "<div class='pre-analysis-head'>" + badge + " — corrige la description si besoin, puis enregistre :</div>" +
+    // Confirmation (human-in-the-loop) : l'IA propose des candidats avec confiance ;
+    // si un doute reste, sa question s'affiche ; l'utilisateur confirme ou corrige
+    // AVANT l'enregistrement — jamais de prédiction enregistrée sans validation.
+    let html = "<div class='pre-analysis-head'>" + badge + " — confirme ou corrige, puis enregistre :</div>" +
       "<div class='pre-analysis-text'>" + escapeHtmlApp(iaResult.analysis) + "</div>";
+    if (iaResult.photoQuestion) {
+      html += "<div class='pre-analysis-question'>❓ " + escapeHtmlApp(iaResult.photoQuestion) + "</div>";
+    }
+    if (iaResult.photoRepas) {
+      html += "<div class='pre-analysis-actions'><button type='button' id='useIADescBtn'>✅ Utiliser la description IA</button></div>";
+    }
+    box.innerHTML = html;
+    const useBtn = document.getElementById("useIADescBtn");
+    if (useBtn) {
+      useBtn.onclick = () => {
+        const ta = document.getElementById("mealText");
+        const current = ta.value.trim();
+        ta.value = current ? current + ", " + iaResult.photoRepas : iaResult.photoRepas;
+        UI.showToast("Description IA ajoutée — vérifie-la puis enregistre");
+        ta.scrollIntoView({ behavior: "smooth", block: "center" });
+      };
+    }
     if (iaResult.photoVerdict && iaResult.photoVerdict !== "ok") showPhotoNotice(iaResult.photoVerdict);
   } catch(e) {
     if (token === preAnalysisToken) {

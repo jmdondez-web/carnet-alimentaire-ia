@@ -215,6 +215,26 @@ body.dark .dash-details > div { border-color:rgba(255,255,255,.05); }
 }
 .pre-analysis-head { font-weight: 600; margin-bottom: 4px; }
 .pre-analysis-text { white-space: pre-wrap; }
+.pre-analysis-question {
+  margin-top: 6px;
+  padding: 6px 10px;
+  background: var(--card);
+  border-left: 3px solid #d97706;
+  border-radius: 6px;
+  font-weight: 600;
+}
+.pre-analysis-actions { margin-top: 8px; }
+.pre-analysis-actions button {
+  border: 0;
+  background: var(--green);
+  color: #fff;
+  font-weight: 600;
+  font-size: var(--fs-sm);
+  padding: 6px 14px;
+  border-radius: 10px;
+  cursor: pointer;
+  font-family: inherit;
+}
 
 /* Édition d'un repas dans l'historique */
 .meal-actions { margin-top: 6px; }
