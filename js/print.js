@@ -3,6 +3,7 @@
 import * as Storage from './storage.js';
 import { localDateISO } from './storage.js';
 import { mealEmojiPrefix, mealAlertText } from './ui.js';
+import { satietyLabel } from './satiety.js';
 import { drinkTypeOf } from './water.js';
 
 export function filterMealsByDays(meals, days, now) {
@@ -102,11 +103,12 @@ async function render() {
     // « Alertes » n'affiche plus l'analyse IA en entier : avant le 16/11,
     // l'ancienne heuristique la marquait comme alerte, c'est pourquoi elle
     // apparaissait ici par effet de bord.
-    html += "<table><tr><th>Quand</th><th>Repas</th><th>Analyse</th><th>Alertes détectées</th></tr>";
+    html += "<table><tr><th>Quand</th><th>Repas</th><th>Satiété</th><th>Analyse</th><th>Alertes détectées</th></tr>";
     for (const m of meals) {
       const analysis = m.analysis ? escapeHtml(m.analysis) : "";
       const alert = escapeHtml(mealAlertText(m));
-      html += "<tr><td>" + escapeHtml(fmtDate(m.datetime)) + "</td><td>" + mealEmojiPrefix(m) + escapeHtml(m.text || "") + "</td><td class='analysis-cell'>" + analysis + "</td><td class='alert-cell'>" + alert + "</td></tr>";
+      const sat = satietyLabel(m.satiety) || "—";
+      html += "<tr><td>" + escapeHtml(fmtDate(m.datetime)) + "</td><td>" + mealEmojiPrefix(m) + escapeHtml(m.text || "") + "</td><td>" + sat + "</td><td class='analysis-cell'>" + analysis + "</td><td class='alert-cell'>" + alert + "</td></tr>";
     }
     html += "</table>";
   }

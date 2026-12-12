@@ -1,4 +1,5 @@
 import { sortMealsByDatetimeDesc } from './storage.js';
+import { satietyLabel, satietyEmoji } from './satiety.js';
 
 let repasList = [];
 
@@ -66,6 +67,7 @@ export function renderMeals(containerId) {
     <li>
       <div class="meal-date">${new Date(meal.datetime).toLocaleString()}</div>
       <div class="meal-text">${mealEmojiPrefix(meal)}${escapeHtml(meal.text || "")}</div>
+      ${satietyLabel(meal.satiety) ? `<div class="meal-satiety">${satietyEmoji(meal.satiety)} Satiété : ${satietyLabel(meal.satiety)}</div>` : ""}
       ${showInteractionBadge(meal) ? `<div class="alert-mini">⚠️ ${escapeHtml(meal.interactionDetected.message)}</div>` : ""}
       ${meal.analysis ? `<div class="meal-analysis"><span class="meal-analysis-head">🤖 Analyse — ${meal.iaSource === "external" ? "IA externe" : "règles locales"}</span>${escapeHtml(meal.analysis)}</div>` : ""}
       ${meal.photo ? `<img src="${meal.photo}" class="meal-photo" alt="photo">` : ""}

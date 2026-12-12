@@ -104,6 +104,11 @@ export function computeStats(days, data, now) {
     avgRepas: filtered.length / nbJours,
     avgEau: waterSum / nbJours,
     alcoolJours: alcoolJours,
+    satiete: {
+      insuffisant: filtered.filter(m => m.satiety === "insuffisant").length,
+      correct: filtered.filter(m => m.satiety === "correct").length,
+      excessif: filtered.filter(m => m.satiety === "excessif").length
+    },
     alertes: filtered.filter(function(m) { return !!m.interactionDetected; }).length
   };
 }
@@ -133,6 +138,16 @@ export function critiqueLocale(stats) {
     if (stats.alcoolJours > 0) {
       L.push("- Alcool relevé sur " + stats.alcoolJours + " jour(s) de la période (suivi éducatif, sans jugement).");
     }
+    const sat = stats.satiete || {};
+    const nbSat = (sat.insuffisant || 0) + (sat.correct || 0) + (sat.excessif || 0);
+    if (nbSat > 0) {
+      L.push("- Satiété déclarée sur " + nbSat + " repas : " + (sat.insuffisant || 0) + " « pas assez », " + (sat.correct || 0) + " « correct », " + (sat.excessif || 0) + " « trop ».");
+      if (sat.excessif >= 3 && sat.excessif > sat.correct) {
+        L.push("- Satiété « trop » fréquente : les portions sont peut-être systématiquement trop généreuses.");
+      } else if (sat.insuffisant >= 3 && sat.insuffisant > sat.correct) {
+        L.push("- Satiété « pas assez » fréquente : les portions sont peut-être insuffisantes ou les repas trop espacés.");
+      }
+    }
     if (stats.alertes > 0) {
       L.push("- " + stats.alertes + " alerte(s) d'interaction ou allergène relevée(s) dans l'historique.");
     }
@@ -160,6 +175,9 @@ export function buildExternalPrompt(stats) {
     "Repas enregistrés : " + stats.meals.length + " (" + stats.avgRepas.toFixed(1) + "/jour d'utilisation)\n" +
     "Eau moyenne : " + Math.round(stats.avgEau) + " cl/jour d'utilisation (repère ~150 cl)\n" +
     (stats.alcoolJours > 0 ? "Alcool relevé sur " + stats.alcoolJours + " jour(s) de la période\n" : "") +
+    (stats.satiete && (stats.satiete.insuffisant + stats.satiete.correct + stats.satiete.excessif) > 0
+      ? "Satiété déclarée : " + stats.satiete.insuffisant + " « pas assez », " + stats.satiete.correct + " « correct », " + stats.satiete.excessif + " « trop »\n"
+      : "") +
     "Alertes d'interactions relevées : " + stats.alertes + "\n" +
     "HYPOTHÈSE : en l'absence de grammage indiqué, considère chaque aliment comme une portion individuelle standard.\n" +
     "Familles d'aliments détectées :\n" + famText + "\n\n" +

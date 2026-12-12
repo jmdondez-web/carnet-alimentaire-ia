@@ -10,6 +10,7 @@ import { filterMealsByDays, waterRowsByDays } from "../js/print.js";
 import { drinkTypeOf, getDailyTotals } from "../js/water.js";
 import { computeStats, critiqueLocale, formatCritiqueIA, FAMILLES } from "../js/trends.js";
 import { extractPhotoVerdict, drinksContext } from "../js/ia-external.js";
+import { isSatiety, satietyLabel, satietyEmoji, satietyContext } from "../js/satiety.js";
 import { matchInteractions } from "../js/ia.js";
 import { hasExternalWarning } from "../js/ia.js";
 import { showInteractionBadge, leadingEmoji, mealEmojiPrefix, mealAlertText } from "../js/ui.js";
@@ -510,6 +511,43 @@ test("removeMealFromList : retire le repas ciblé, rien d'autre", () => {
   assert.deepEqual(removeMealFromList(list, 99), list, "id introuvable → liste intacte");
   assert.deepEqual(removeMealFromList([], 1), []);
   assert.deepEqual(removeMealFromList(null, 1), []);
+});
+
+// Satiété déclarée — helpers purs (garde, libellés, ligne de contexte IA).
+test("satiété : validation et libellés des trois niveaux, non renseigné = null", () => {
+  assert.equal(isSatiety("insuffisant"), true);
+  assert.equal(isSatiety("correct"), true);
+  assert.equal(isSatiety("excessif"), true);
+  assert.equal(isSatiety("beaucoup"), false);
+  assert.equal(isSatiety(null), false);
+  assert.equal(satietyLabel("insuffisant"), "Pas assez");
+  assert.equal(satietyLabel("correct"), "Correct");
+  assert.equal(satietyLabel("excessif"), "Trop");
+  assert.equal(satietyLabel(undefined), null);
+  assert.equal(satietyEmoji("excessif"), "😖");
+  assert.equal(satietyEmoji("inconnu"), "");
+});
+
+test("satietyContext : ligne de prompt IA seulement si renseignée et valide", () => {
+  assert.equal(satietyContext(null), "");
+  assert.equal(satietyContext(undefined), "");
+  assert.equal(satietyContext("nimporte"), "");
+  assert.ok(satietyContext("insuffisant").startsWith("Satiété déclarée : pas assez"));
+  assert.ok(satietyContext("correct").startsWith("Satiété déclarée : correct"));
+  assert.ok(satietyContext("excessif").startsWith("Satiété déclarée : trop"));
+});
+
+test("computeStats : comptage satiété sur les repas de la période", () => {
+  const meals = [
+    { text: "salade", datetime: "2026-12-11T12:00", satiety: "correct" },
+    { text: "pâtes", datetime: "2026-12-11T19:00", satiety: "excessif" },
+    { text: "fruit", datetime: "2026-12-11T16:00" },
+    { text: "ancien", datetime: "2025-01-01T12:00", satiety: "insuffisant" }
+  ];
+  const stats = computeStats(7, { meals: meals, water: {} }, new Date("2026-12-11T20:00").getTime());
+  assert.equal(stats.satiete.insuffisant, 0);
+  assert.equal(stats.satiete.correct, 1);
+  assert.equal(stats.satiete.excessif, 1);
 });
 
 console.log("");

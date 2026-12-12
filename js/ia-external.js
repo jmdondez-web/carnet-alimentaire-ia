@@ -1,4 +1,5 @@
 import { getIASettings, getAPIConfig } from './ia-settings.js';
+import { satietyContext } from './satiety.js';
 
 // Identifiant pseudonymisé par appareil : UUID aléatoire, aucun lien avec
 // l'identité. Sert uniquement au comptage d'utilisation (qui teste ?).
@@ -23,6 +24,7 @@ const SYSTEM_PROMPT = [
   "- Si aucune interaction ni allergène : \"Aucune interaction connue détectée.\"",
   "",
   "- Contexte boissons : si une ligne « Boissons du jour » est fournie, tu peux la prendre en compte brièvement (hydratation, sucres, alcool), de façon éducative et sans jugement.",
+  "- Contexte satiété : si une ligne « Satiété déclarée » est fournie, tu peux en tenir compte brièvement (adéquation des portions), de façon éducative et sans jugement.",
   "Ce que tu ne fais pas : diagnostic, prescription, dosage de médicaments, comptage calorique, suggestion de menus.",
   "",
   "PHOTO :",
@@ -54,7 +56,7 @@ export function drinksContext(totals) {
   return parts.length ? "Boissons du jour : " + parts.join(" · ") : "";
 }
 
-function buildMessages(mealText, userMeds, healthConditions, allergies, drinksLine) {
+function buildMessages(mealText, userMeds, healthConditions, allergies, drinksLine, satietyLine) {
   const medsText = (userMeds || []).map(m => m.displayName + " (" + (m.condition || '') + ")").join(", ");
   const conditionsText = (healthConditions || []).join(", ");
   const allergiesText = (allergies || []).join(", ");
@@ -63,6 +65,7 @@ function buildMessages(mealText, userMeds, healthConditions, allergies, drinksLi
          "Problèmes de santé : " + (conditionsText || "Aucun") + "\n" +
          "Allergies/intolérances : " + (allergiesText || "Aucune");
   if (drinksLine) prompt += "\n" + drinksLine;
+  if (satietyLine) prompt += "\n" + satietyLine;
   return prompt;
 }
 
@@ -89,14 +92,14 @@ export function extractPhotoVerdict(raw) {
   return { analysis: analysis, verdict: verdict, repas: repas, question: question };
 }
 
-export async function analyseRepas(mealText, photoBase64, userMeds, healthConditions = [], allergies = [], drinkTotals = null) {
+export async function analyseRepas(mealText, photoBase64, userMeds, healthConditions = [], allergies = [], drinkTotals = null, satiety = null) {
   const settings = getIASettings();
   if (settings.mode !== "external") {
     return { success: false, error: "Mode externe non activé" };
   }
 
   const config = getAPIConfig();
-  const userPrompt = buildMessages(mealText, userMeds, healthConditions, allergies, drinksContext(drinkTotals));
+  const userPrompt = buildMessages(mealText, userMeds, healthConditions, allergies, drinksContext(drinkTotals), satietyContext(satiety));
 
   // Deux chemins, mêmes messages :
   // 1. Clé personnelle présente → appel direct à Mistral (utile hors LXC).

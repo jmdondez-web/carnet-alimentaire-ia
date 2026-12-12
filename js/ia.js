@@ -148,7 +148,7 @@ export function hasExternalWarning(analysis) {
   return t.includes("⚠️") || /interaction/i.test(t) || /allerg/i.test(t) || /attention/i.test(t);
 }
 
-export async function analyseRepas(mealText, photoBase64, userMeds, healthConditions = [], allergies = [], drinkTotals = null) {
+export async function analyseRepas(mealText, photoBase64, userMeds, healthConditions = [], allergies = [], drinkTotals = null, satiety = null) {
   const settings = getIASettings();
 
   if (settings.mode === "local" || !hasValidAPIKey()) {
@@ -156,7 +156,7 @@ export async function analyseRepas(mealText, photoBase64, userMeds, healthCondit
   }
 
   try {
-    const externalResult = await analyseExterne(mealText, photoBase64, userMeds, healthConditions, allergies, drinkTotals);
+    const externalResult = await analyseExterne(mealText, photoBase64, userMeds, healthConditions, allergies, drinkTotals, satiety);
 
     if (externalResult.success) {
       return {

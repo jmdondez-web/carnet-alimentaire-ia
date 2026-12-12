@@ -96,6 +96,12 @@ body.dark .card, body.dark .dashboard-section > div, body.dark .water-section > 
 
 .mode-hint { font-size:var(--fs-sm); color:var(--muted); margin:var(--sp-1) 0; }
 
+/* Satiété déclarée (facultative) — chips solo : re-taper le choix l'efface */
+.satiety-zone { margin:var(--sp-2) 0 var(--sp-1); }
+.satiety-chip { background:var(--card); border:1.5px solid var(--muted); color:var(--muted); border-radius:24px; padding:6px 12px; font-size:var(--fs-sm); cursor:pointer; font-family:inherit; }
+.satiety-chip.on { border-color:var(--green); color:var(--green); background:var(--green-soft); font-weight:600; }
+.meal-satiety { font-size:var(--fs-sm); color:var(--muted); margin-top:2px; }
+
 .chips-toolbar { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
 .chips-edit-btn { font-size:var(--fs-sm); }
 .chips { display:flex; gap:var(--sp-1); flex-wrap:wrap; }

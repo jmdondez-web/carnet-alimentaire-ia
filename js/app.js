@@ -11,9 +11,20 @@ import * as Navigation from './navigation.js';
 import * as UISettings from './ui-settings.js';
 import * as Dashboard from './dashboard.js';
 import * as MealModes from './meal-modes.js';
+import { isSatiety } from './satiety.js';
 import { getIASettings } from './ia-settings.js';
 
 let repasList = [];
+let currentSatiety = null; // satiété déclarée pour le PROCHAIN repas (null = non renseignée)
+
+// Chips satiété : re-taper le choix actif l'efface (retour à « non renseigné »)
+function setSatietyUI(value) {
+  currentSatiety = isSatiety(value) ? value : null;
+  document.querySelectorAll(".satiety-chip").forEach(b => {
+    b.classList.toggle("on", b.dataset.satiety === currentSatiety);
+  });
+}
+function resetSatietyUI() { setSatietyUI(null); }
 
 // Compteur affiché sur le bouton « Historique » de l'accueil (page dédiée désormais)
 function updateHistCount() {
@@ -176,6 +187,7 @@ async function saveCurrentMeal() {
         ...old,
         datetime,
         text: text || "(photo)",
+        satiety: currentSatiety || undefined,
         photo: photo || null,
         editedAt: new Date().toISOString()
       };
@@ -184,7 +196,9 @@ async function saveCurrentMeal() {
       const contentChanged =
         updated.text !== old.text ||
         !!updated.photo !== !!old.photo ||
-        (updated.photo && updated.photo !== old.photo);
+        (updated.photo && updated.photo !== old.photo) ||
+        (updated.satiety || null) !== (old.satiety || null);
+      if (updated.satiety === undefined) delete updated.satiety;
       if (contentChanged) {
         delete updated.interactionDetected;
         delete updated.analysis; // jamais d'analyse obsolète affichée
@@ -207,6 +221,7 @@ async function saveCurrentMeal() {
       if (note) note.style.display = "none";
       hidePreAnalysis();
       resetEditUI();
+      resetSatietyUI();
       if (contentChanged) analyseInBackground(updated, photoForAnalysis);
     } else {
       // Repas introuvable (données changées entre-temps) : retour en mode création
@@ -221,6 +236,7 @@ async function saveCurrentMeal() {
     id: Date.now(),
     datetime,
     text: text || "(photo)",
+    satiety: currentSatiety || undefined,
     photo,
     createdAt: new Date().toISOString(),
     iaSource: 'local'
@@ -237,6 +253,7 @@ async function saveCurrentMeal() {
 
   document.getElementById("mealText").value = "";
   Storage.clearRepasDraft(); // le brouillon à table est consommé
+  resetSatietyUI(); // la satiété s'applique au repas enregistré, pas au suivant
   Camera.clearCurrentPhoto();
   Camera.hidePreview('photoPreview');
   hidePreAnalysis(); // la pré-analyse a fait son office : le résultat suit le repas
@@ -252,6 +269,7 @@ function saveQuickMeal(meal) {
     datetime: localDatetimeISO(),
     text: meal.text,
     emoji: UI.leadingEmoji(meal.label),
+    satiety: currentSatiety || undefined,
     photo: null,
     createdAt: new Date().toISOString(),
     iaSource: 'local'
@@ -264,6 +282,7 @@ function saveQuickMeal(meal) {
   Dashboard.renderDashboard('pnnsDashboard', repasList);
   UI.showToast(`Repas ajouté ✓ ${meal.label}`);
   UI.updateTip(IA.getRandomTip(), 'pnnsTip');
+  resetSatietyUI(); // la satiété s'applique au repas enregistré, pas au suivant
   analyseInBackground(newMeal);
 }
 
@@ -298,7 +317,7 @@ async function analyseInBackground(meal, photoForAnalysis) {
     // Boissons du jour du repas (pas forcément aujourd'hui si re-analyse d'un ancien repas).
     const mealDate = (meal.datetime || "").slice(0, 10) || null;
     const drinkTotals = Water.getDailyTotals(mealDate);
-    const iaResult = await IA.analyseRepas(meal.text, photoForIA, userMeds, healthConditions, allergies, drinkTotals);
+    const iaResult = await IA.analyseRepas(meal.text, photoForIA, userMeds, healthConditions, allergies, drinkTotals, meal.satiety || null);
     if (iaResult.success && meal.photo && iaResult.photoVerdict && iaResult.photoVerdict !== "ok") {
       showPhotoNotice(iaResult.photoVerdict);
     }
@@ -368,6 +387,7 @@ function startEditMeal(id) {
   MealModes.setMode('lent');
   document.getElementById("mealText").value = meal.text === "(photo)" ? "" : (meal.text || "");
   document.getElementById("mealDatetime").value = meal.datetime || "";
+  setSatietyUI(meal.satiety || null);
   if (meal.photo) {
     Camera.setCurrentPhoto(meal.photo);
     Camera.showPreview("photoPreview", "previewImg", meal.photo);
@@ -387,6 +407,7 @@ function startEditMeal(id) {
 function cancelEdit() {
   document.getElementById("mealText").value = "";
   document.getElementById("mealDatetime").value = "";
+  resetSatietyUI();
   Camera.clearCurrentPhoto();
   Camera.hidePreview("photoPreview");
   const note = document.getElementById("photoModeNote");
@@ -457,6 +478,13 @@ async function preAnalysePhoto(base64) {
 let currentDrinkType = "eau";
 
 function bindEvents() {
+  // Satiété déclarée (facultative, commune aux deux modes)
+  document.querySelectorAll(".satiety-chip").forEach(btn => {
+    btn.onclick = () => {
+      setSatietyUI(btn.dataset.satiety === currentSatiety ? null : btn.dataset.satiety);
+    };
+  });
+
   // Voix
   document.getElementById("startVoiceBtn").onclick = () => {
     if (Voice.startVoice()) {
