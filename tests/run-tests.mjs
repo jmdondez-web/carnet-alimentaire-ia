@@ -18,6 +18,7 @@ import { pickAnalysisPhoto } from "../js/camera.js";
 import { getIAEndpoint, isProxyConfigured } from "../js/ia-settings.js";
 import { sortMealsByDatetimeDesc, updateMealInList, removeMealFromList } from "../js/storage.js";
 import { localDateISO, localDatetimeISO } from "../js/storage.js";
+import { splitCandidates, evaluateCandidates, buildEntry, capJournal, journalStats } from "../js/journal.js";
 
 let pass = 0, fail = 0;
 function test(name, fn) {
@@ -548,6 +549,78 @@ test("computeStats : comptage satiété sur les repas de la période", () => {
   assert.equal(stats.satiete.insuffisant, 0);
   assert.equal(stats.satiete.correct, 1);
   assert.equal(stats.satiete.excessif, 1);
+});
+
+// Journal des reconnaissances photo IA — confrontation IA proposé vs validé
+// par l'utilisateur. C'est le signal de calibration du seuil de confiance.
+console.log("Journal des reconnaissances IA :");
+test("splitCandidates : balise [REPAS] → liste compacte, vide si rien", () => {
+  assert.deepEqual(splitCandidates("pâtes, sauce tomate, parmesan"), ["pâtes", "sauce tomate", "parmesan"]);
+  assert.deepEqual(splitCandidates("  yaourt  "), ["yaourt"]);
+  assert.deepEqual(splitCandidates(""), []);
+  assert.deepEqual(splitCandidates(null), []);
+  assert.deepEqual(splitCandidates("a,,b,"), ["a", "b"]);
+});
+
+test("evaluateCandidates : validé / corrigé / non-utilisé, insensible aux accents", () => {
+  const res = evaluateCandidates(["Brocolis vapeur", "riz", "gruyère"], "riz, brocolis vapeur et jambon");
+  assert.equal(res[0].statut, "valide");   // accents et casse ignorés
+  assert.equal(res[1].statut, "valide");
+  assert.equal(res[2].statut, "corrige");   // absent du texte final
+  // Repas photo seul : l'utilisateur n'a rien validé → aucun signal, jamais « corrigé »
+  const res2 = evaluateCandidates(["pâtes"], "(photo)");
+  assert.equal(res2[0].statut, "non-utilise");
+  const res3 = evaluateCandidates(["pâtes"], "");
+  assert.equal(res3[0].statut, "non-utilise");
+});
+
+test("buildEntry : entrée complète depuis la pré-analyse en attente", () => {
+  const e = buildEntry(
+    { ts: "2026-12-13T12:00:00.000Z", verdict: "partielle", repas: "soupe, pain", question: "végétarienne ?", usedIADesc: true },
+    "soupe de légumes, pain",
+    "2026-12-13T12:00:00.000Z"
+  );
+  assert.equal(e.verdict, "partielle");
+  assert.equal(e.question, "végétarienne ?");
+  assert.equal(e.usedIADesc, true);
+  assert.equal(e.candidates.length, 2);
+  assert.equal(e.candidates[0].statut, "valide");
+  assert.equal(e.candidates[1].statut, "valide");
+});
+
+test("capJournal : plafonnement, entrées les plus récentes conservées", () => {
+  const entries = Array.from({ length: 250 }, (_, i) => ({ ts: String(i) }));
+  const capped = capJournal(entries, 200);
+  assert.equal(capped.length, 200);
+  assert.equal(capped[0].ts, "0");       // ordre conservé (récent d'abord)
+  assert.equal(capped[199].ts, "199");
+  assert.deepEqual(capJournal(entries, 0).length, 0);
+  assert.deepEqual(capJournal(null).length, 0);
+});
+
+test("journalStats : taux de validation et top des aliments corrigés", () => {
+  const journal = [
+    buildEntry({ verdict: "ok", repas: "pâtes, parmesan", usedIADesc: true }, "pâtes bolognese, parmesan"),
+    buildEntry({ verdict: "partielle", repas: "pâtes, courgettes", question: "quelle sauce ?" }, "pâtes, salade"),
+    buildEntry({ verdict: "impossible", repas: null }, "(photo)")
+  ];
+  const s = journalStats(journal);
+  assert.equal(s.total, 3);
+  assert.equal(s.verdicts.ok, 1);
+  assert.equal(s.verdicts.partielle, 1);
+  assert.equal(s.verdicts.impossible, 1);
+  assert.equal(s.avecQuestion, 1);
+  assert.equal(s.descUtilisee, 1);
+  assert.equal(s.itemsValides, 3);  // pâtes, parmesan, pâtes
+  assert.equal(s.itemsCorriges, 1); // courgettes
+  assert.equal(s.tauxValidationItems, 75);
+  assert.equal(s.topCorriges[0].aliment, "courgettes");
+  assert.equal(s.topCorriges[0].n, 1);
+  // Journal vide ou sans aliments jugés → taux null, pas de division par zéro
+  const s0 = journalStats([]);
+  assert.equal(s0.tauxValidationItems, null);
+  const sPhoto = journalStats([buildEntry({ verdict: "ok", repas: "soupe" }, "(photo)")]);
+  assert.equal(sPhoto.tauxValidationItems, null);
 });
 
 console.log("");
