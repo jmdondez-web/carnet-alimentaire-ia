@@ -550,6 +550,76 @@ test("computeStats : comptage satiété sur les repas de la période", () => {
   assert.equal(stats.satiete.excessif, 1);
 });
 
+// Benchmark photo (décision levier 3, 14/12/2026) — helpers purs de
+// tests/bench-score.mjs. Même règle que le reste : tests exécutés AVANT merge.
+import { normalizeFood, parseCandidates, matchFood, parseTruth, computeBenchMetrics } from "./bench-score.mjs";
+
+console.log("");
+console.log("Benchmark photo (scoring) :");
+test("normalizeFood : minuscules, sans accent ni ponctuation", () => {
+  assert.equal(normalizeFood("  Salade de Tomates !"), "salade de tomates");
+  assert.equal(normalizeFood("Poulet rôti"), "poulet roti");
+  assert.equal(normalizeFood(null), "");
+});
+test("parseCandidates : lignes • avec confiance, lignes ❓ à part", () => {
+  const r = parseCandidates("• Salade — confiance : élevée\n• Sauce brune — confiance : faible\n❓ coin gauche — je ne peux pas identifier\nTexte libre sans bullet");
+  assert.equal(r.candidates.length, 2);
+  assert.equal(r.candidates[0].name, "Salade");
+  assert.equal(r.candidates[0].confidence, "élevée");
+  assert.equal(r.candidates[1].confidence, "faible");
+  assert.equal(r.inconnues.length, 1);
+});
+test("parseCandidates : confiance absente → « non renseignée », sans invention", () => {
+  const r = parseCandidates("• Poulet");
+  assert.equal(r.candidates[0].name, "Poulet");
+  assert.equal(r.candidates[0].confidence, "non renseignée");
+  assert.deepEqual(parseCandidates("").candidates, []);
+});
+test("matchFood : égalité, inclusion de mots — « lait » ne matche pas « laitue »", () => {
+  assert.equal(matchFood("Pain complet", "pain"), true);
+  assert.equal(matchFood("salade de tomates", "tomates"), true);
+  assert.equal(matchFood("lait", "laitue"), false);
+  assert.equal(matchFood("riz", "pâtes"), false);
+  assert.equal(matchFood("", "x"), false);
+});
+test("parseTruth : CSV → aliments par photo, en-tête et lignes vides ignorées", () => {
+  const t = parseTruth("photo,aliment,note\nIMG_001.jpg,pain complet,\nIMG_001.jpg,fromage blanc,\n\nIMG_002.jpg,saucisse sèche,caché sous le pain");
+  assert.deepEqual(t["IMG_001.jpg"], ["pain complet", "fromage blanc"]);
+  assert.deepEqual(t["IMG_002.jpg"], ["saucisse sèche"]);
+});
+test("computeBenchMetrics : rappel, précision, fausses identifications à haute confiance", () => {
+  const truth = { "A.jpg": ["salade", "poulet", "riz"] };
+  const results = [{
+    photo: "A.jpg", verdict: "partielle", repas: null, question: null,
+    candidates: [
+      { name: "salade de tomates", confidence: "élevée" },
+      { name: "poulet", confidence: "élevée" },
+      { name: "laitue", confidence: "élevée" },
+      { name: "sauce brune", confidence: "faible" }
+    ],
+    inconnues: ["riz non visible"]
+  }];
+  const m = computeBenchMetrics(truth, results);
+  assert.equal(m.rappel, 2 / 3);   // salade + poulet trouvés, riz manqué
+  assert.equal(m.precision, 2 / 4); // laitue et sauce brune incorrectes
+  assert.equal(m.faussesElevee.length, 1); // laitue seulement (sauce = faible)
+  assert.equal(m.faussesElevee[0].name, "laitue");
+  assert.equal(m.verdicts.partielle, 1);
+});
+test("computeBenchMetrics : sans candidats parsés → repli sur la liste [REPAS]", () => {
+  const truth = { "A.jpg": ["poulet"] };
+  const m = computeBenchMetrics(truth, [{ photo: "A.jpg", verdict: "ok", repas: "poulet, riz", question: null, candidates: [], inconnues: [] }]);
+  assert.equal(m.rappel, 1);
+  assert.equal(m.precision, 1 / 2);
+});
+test("computeBenchMetrics : photo sans résultat (ou vérité sans analyse) → sans crash", () => {
+  const m = computeBenchMetrics({ "A.jpg": ["x"] }, []);
+  assert.equal(m.totalTruth, 1);
+  assert.equal(m.rappel, 0);
+  assert.equal(m.precision, 0);
+});
+
+
 console.log("");
 if (fail > 0) { console.error(fail + " test(s) en échec sur " + (pass + fail)); process.exit(1); }
 console.log("✅ " + pass + " tests OK");
