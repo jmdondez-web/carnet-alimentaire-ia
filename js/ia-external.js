@@ -13,7 +13,7 @@ function getClientId() {
   return id;
 }
 
-const SYSTEM_PROMPT = [
+export const SYSTEM_PROMPT = [
   "Tu es un assistant d'éducation alimentaire pour grand public. Ton rôle : décrire le contenu du repas et signaler, de façon éducative, les interactions connues entre aliments et médicaments, et les allergènes déclarés.",
   "",
   "Ce que tu fais :",
