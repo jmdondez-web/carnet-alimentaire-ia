@@ -13,6 +13,7 @@ import * as Dashboard from './dashboard.js';
 import * as MealModes from './meal-modes.js';
 import { isSatiety } from './satiety.js';
 import { getIASettings } from './ia-settings.js';
+import * as Journal from './journal.js';
 
 let repasList = [];
 let currentSatiety = null; // satiété déclarée pour le PROCHAIN repas (null = non renseignée)
@@ -177,6 +178,11 @@ async function saveCurrentMeal() {
     UI.showToast("Décris ton repas ou prends une photo");
     return;
   }
+
+  // Journal des reconnaissances : la pré-analyse photo (si présente) est
+  // confrontée au texte réellement enregistré → validé/corrigé par aliment.
+  Journal.finalizePending(pendingPhotoAnalysis, text);
+  pendingPhotoAnalysis = null;
 
   // Modification d'un repas existant (bouton ✏️ de l'historique)
   if (editingMealId != null) {
@@ -423,8 +429,14 @@ function cancelEdit() {
 // jamais analysée (honnêteté).
 let preAnalysisToken = 0;
 
+// Pré-analyse en attente de validation : ce que l'IA a proposé (verdict,
+// candidats, question). Figé dans le journal à l'enregistrement du repas —
+// journalisation = confronté à ce que l'utilisateur a réellement gardé.
+let pendingPhotoAnalysis = null;
+
 function hidePreAnalysis() {
   preAnalysisToken++;
+  pendingPhotoAnalysis = null; // photo changée/retirée ou repas enregistré : la proposition expire
   const box = document.getElementById("photoPreAnalysis");
   if (box) box.style.display = "none";
 }
@@ -435,6 +447,7 @@ async function preAnalysePhoto(base64) {
   const settings = getIASettings();
   if (settings.mode !== "external") { box.style.display = "none"; return; }
   const token = ++preAnalysisToken;
+  pendingPhotoAnalysis = null; // nouvelle photo = nouvelle analyse, l'ancienne proposition expire
   box.style.display = "block";
   box.innerHTML = "<div class='pre-analysis-head'>🤖 Analyse de la photo en cours…</div>";
   try {
@@ -457,9 +470,19 @@ async function preAnalysePhoto(base64) {
       html += "<div class='pre-analysis-actions'><button type='button' id='useIADescBtn'>✅ Utiliser la description IA</button></div>";
     }
     box.innerHTML = html;
+    // Journalisation : ce que l'IA propose est mis de côté ; il sera figé dans
+    // le journal à l'enregistrement (finalisation), avec le verdict réel.
+    pendingPhotoAnalysis = {
+      ts: new Date().toISOString(),
+      verdict: iaResult.photoVerdict || null,
+      repas: iaResult.photoRepas || null,
+      question: iaResult.photoQuestion || null,
+      usedIADesc: false
+    };
     const useBtn = document.getElementById("useIADescBtn");
     if (useBtn) {
       useBtn.onclick = () => {
+        if (pendingPhotoAnalysis) pendingPhotoAnalysis.usedIADesc = true;
         const ta = document.getElementById("mealText");
         const current = ta.value.trim();
         ta.value = current ? current + ", " + iaResult.photoRepas : iaResult.photoRepas;

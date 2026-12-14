@@ -7,6 +7,7 @@ import * as IA from './ia.js';
 import * as PWA from './pwa.js';
 import { revokeConsent, getConsentDate } from './consent.js';
 import { updateIASetting } from './ia-settings.js';
+import * as Journal from './journal.js';
 
 let repasList = [];
 
@@ -22,9 +23,35 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   UISettings.renderIASettingsPanel('iaSettingsPanel');
   PWA.initDarkMode();
+  renderJournal();
 
   bindEvents();
 });
+
+// --- Journal des reconnaissances photo IA (calibration du seuil de confiance) ---
+// Lecture seule : les stats viennent du module journal, 100 % local.
+function renderJournal() {
+  const panel = document.getElementById('journalPanel');
+  if (!panel) return;
+  const stats = Journal.journalStats(Journal.loadJournal());
+  if (!stats.total) {
+    panel.innerHTML = "<p class='info-note'>Aucune analyse photo journalisée pour l'instant. Prenez une photo de repas en mode IA externe, confirmez ou corrigez, puis enregistrez : les stats apparaîtront ici.</p>";
+    return;
+  }
+  const pct = stats.tauxValidationItems;
+  const taux = (pct == null) ? "—" : pct + " %";
+  let topHtml = "";
+  if (stats.topCorriges.length) {
+    topHtml = "<p><strong>Aliments les plus corrigés :</strong> " +
+      stats.topCorriges.map(c => escapeHtml(c.aliment) + " (" + c.n + "×)").join(", ") + "</p>";
+  }
+  panel.innerHTML =
+    "<p><strong>Analyses journalisées :</strong> " + stats.total + "</p>" +
+    "<p><strong>Verdicts :</strong> ✅ " + stats.verdicts.ok + " entières · 🔍 " + stats.verdicts.partielle + " partielles · 🚫 " + stats.verdicts.impossible + " non exploitables</p>" +
+    "<p><strong>Aliments proposés :</strong> " + stats.itemsValides + " validés · " + stats.itemsCorriges + " corrigés · taux de validation : " + taux + "</p>" +
+    "<p><strong>Question de clarification posée :</strong> " + stats.avecQuestion + " fois · <strong>Description IA utilisée :</strong> " + stats.descUtilisee + " fois</p>" +
+    topHtml;
+}
 
 // --- Confirmation visuelle (toast) ---
 function toast(msg) {
