@@ -19,6 +19,7 @@ import { getIAEndpoint, isProxyConfigured } from "../js/ia-settings.js";
 import { sortMealsByDatetimeDesc, updateMealInList, removeMealFromList } from "../js/storage.js";
 import { localDateISO, localDatetimeISO } from "../js/storage.js";
 import { splitCandidates, evaluateCandidates, buildEntry, capJournal, journalStats } from "../js/journal.js";
+import { splitItems, tokens, scoreMatch, matchFood, matchMealItems, flags, formatLine } from "../js/ciqual.js";
 
 let pass = 0, fail = 0;
 function test(name, fn) {
@@ -621,6 +622,74 @@ test("journalStats : taux de validation et top des aliments corrigés", () => {
   assert.equal(s0.tauxValidationItems, null);
   const sPhoto = journalStats([buildEntry({ verdict: "ok", repas: "soupe" }, "(photo)")]);
   assert.equal(sPhoto.tauxValidationItems, null);
+});
+
+
+// Info nutritionnelle Ciqual (Anses 2025) — confrontation texte du repas →
+// table. Échantillon de 4 aliments réels tirés de data/ciqual.json.
+console.log("Info nutritionnelle Ciqual :");
+const CIQUAL_SAMPLE = [
+  { c: 7000, n: "Pain (aliment moyen)", g: "céréales et dérivés", sg: "pains et assimilés", kcal: 276, prot: 9.0, glu: 55.5, su: 2.38, lip: 1.6, sat: 0.34, fib: 3.86, sel: 1.25, k: 150 },
+  { c: 20217, n: "Roquette, crue", g: "fruits, légumes, légumineuses et oléagineux", sg: "légumes", kcal: 27.9, prot: 2.58, glu: 2.1, su: 2.05, lip: 0.66, sat: 0.086, fib: 1.6, sel: 0.068, k: 369 },
+  { c: 31004, n: "Chocolat au lait, tablette", g: "produits sucrés et assimilés", sg: "chocolats et produits à base de chocolat", kcal: 550, prot: 7.6, glu: 58.5, su: 56.3, lip: 31, sat: 18.7, fib: 2.9, sel: 0.2, k: 420 },
+  { c: 4003, n: "Pomme de terre, bouillie/cuite à l'eau", g: "fruits, légumes, légumineuses et oléagineux", sg: "pommes de terre et autres tubercules", kcal: 81, prot: 1.7, glu: 18.4, su: 0.86, lip: 0.28, sat: 0.094, fib: 1.8, sel: 0.051, k: 320 }
+];
+
+test("splitItems : virgules, « et », sauts de ligne ; « (photo) » ignoré", () => {
+  assert.deepEqual(splitItems("salade de lentilles, pain complet et tomates"), ["salade de lentilles", "pain complet", "tomates"]);
+  assert.deepEqual(splitItems("riz\nharicots verts"), ["riz", "haricots verts"]);
+  assert.deepEqual(splitItems("(photo)"), []);
+  assert.deepEqual(splitItems("  "), []);
+});
+
+test("tokens : minuscules sans accents, mots vides retirés", () => {
+  assert.deepEqual(tokens("Salade dÉ LÉNTILLES"), ["salade", "lentilles"]);
+  assert.deepEqual(tokens("Pâtes à la carbonara"), ["pates", "carbonara"]);
+});
+
+test("matchFood : égalité exacte > inclusion ; insensible aux accents", () => {
+  const exact = matchFood("roquette, crue", CIQUAL_SAMPLE);
+  assert.ok(exact && exact.aliment.c === 20217);
+  // « pâtes » (accent) doit matcher un nom contenant « pâtes » ; ici aucun :
+  // pas de match forcé — c'est le comportement attendu sur un échantillon.
+  const none = matchFood("pâtes", CIQUAL_SAMPLE);
+  assert.equal(none, null);
+  const partial = matchFood("pain", CIQUAL_SAMPLE);
+  assert.ok(partial && partial.aliment.c === 7000);
+  assert.equal(matchFood("", CIQUAL_SAMPLE), null);
+});
+
+test("scoreMatch : l'exactitude bat l'inclusion, l'inclusion bat le recouvrement", () => {
+  assert.ok(scoreMatch("roquette, crue", tokens("roquette, crue"), "roquette, crue") === 100);
+  const incl = scoreMatch("pain", tokens("pain"), "pain (aliment moyen)");
+  const recouvre = scoreMatch("chocolat chaud", tokens("chocolat chaud"), "chocolat au lait, tablette");
+  assert.ok(incl > 0 && incl < 100);
+  assert.ok(recouvre > 0 && recouvre < incl);
+  assert.equal(scoreMatch("pizza", tokens("pizza"), "pain (aliment moyen)"), 0);
+});
+
+test("matchMealItems : texte complet → un résultat par item, introuvables signalés", () => {
+  const res = matchMealItems("chocolat au lait, roquette, pizza quatrequatre", CIQUAL_SAMPLE);
+  assert.equal(res.length, 3);
+  assert.equal(res[0].match.c, 31004);
+  assert.equal(res[1].match.c, 20217);
+  assert.equal(res[2].match, null);
+});
+
+test("flags : seuils règlement UE 1169/2011 (pour 100 g)", () => {
+  assert.deepEqual(flags(CIQUAL_SAMPLE[2]), ["riche en sucres", "riche en graisses saturées"]); // chocolat : su 56,3, sat 18,7
+  assert.deepEqual(flags(CIQUAL_SAMPLE[0]), ["source de fibres"]);  // pain : fib 3,86, sel 1,25
+  assert.deepEqual(flags(CIQUAL_SAMPLE[1]), []);                     // roquette : rien
+  assert.deepEqual(flags(null), []);
+});
+
+test("formatLine : trouvé avec kcal/100 g, introuvable honnête", () => {
+  const line = formatLine({ match: CIQUAL_SAMPLE[3], score: 60 });
+  assert.ok(line.includes("Pomme de terre"));
+  assert.ok(line.includes("81 kcal/100 g"));
+  assert.ok(line.includes("pommes de terre"));
+  const nf = formatLine({ match: null, score: 0 });
+  assert.ok(nf.includes("non trouvé"));
 });
 
 console.log("");

@@ -14,6 +14,7 @@ import * as MealModes from './meal-modes.js';
 import { isSatiety } from './satiety.js';
 import { getIASettings } from './ia-settings.js';
 import * as Journal from './journal.js';
+import * as Ciqual from './ciqual.js';
 
 let repasList = [];
 let currentSatiety = null; // satiété déclarée pour le PROCHAIN repas (null = non renseignée)
@@ -576,6 +577,32 @@ function bindEvents() {
     const note = document.getElementById("photoModeNote");
     if (note) note.style.display = "none";
     hidePreAnalysis();
+  };
+
+  // Info nutritionnelle Ciqual (éducatif, 100 % local, aucune valeur inventée)
+  document.getElementById("ciqualBtn").onclick = async () => {
+    const box = document.getElementById("ciqualInfo");
+    if (!box) return;
+    const text = document.getElementById("mealText").value.trim();
+    if (!text) {
+      UI.showToast("Décris ton repas en texte pour l'info nutritionnelle");
+      return;
+    }
+    box.style.display = "block";
+    box.innerHTML = "<div class='pre-analysis-head'>🥗 Recherche Ciqual en cours…</div>";
+    const data = await Ciqual.loadCiqual();
+    if (!data || !data.aliments) {
+      box.innerHTML = "<div class='pre-analysis-head'>⚠️ Table Ciqual indisponible (hors ligne ou fichier absent).</div>";
+      return;
+    }
+    const results = Ciqual.matchMealItems(text, data.aliments);
+    const lines = results.map(r => "<div class='pre-analysis-text'>" + escapeHtmlApp(Ciqual.formatLine(r)) + "</div>");
+    const notFound = results.filter(r => !r.match).length;
+    box.innerHTML =
+      "<div class='pre-analysis-head'>🥗 Info nutritionnelle — éducatif, pour 100 g" +
+      (notFound ? " · " + notFound + " non trouvé(s)" : "") + " :</div>" +
+      lines.join("") +
+      "<div class='pre-analysis-question'>Indicatif : la table ne connaît ni tes quantités ni ta cuisson. " + escapeHtmlApp(Ciqual.CIQUAL_SOURCE) + "</div>";
   };
 
   // Fermeture alerte
