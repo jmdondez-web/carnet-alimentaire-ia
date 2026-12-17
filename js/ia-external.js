@@ -1,5 +1,6 @@
 import { getIASettings, getAPIConfig } from './ia-settings.js';
 import { satietyContext } from './satiety.js';
+import { loadWaterGoal } from './storage.js';
 
 // Identifiant pseudonymisé par appareil : UUID aléatoire, aucun lien avec
 // l'identité. Sert uniquement au comptage d'utilisation (qui teste ?).
@@ -21,10 +22,12 @@ const SYSTEM_PROMPT = [
   "- Signaler une interaction possible : \"⚠️ [aliment] peut interagir avec [médicament]. Consulte ton médecin ou pharmacien.\"",
   "- Signaler un allergène déclaré : \"⚠️ Ton repas contient [aliment], déclaré comme allergie. Vérifie les étiquettes. En cas de symptômes graves, appelle le 15/112.\"",
   "- Adapter le commentaire éducatif aux problèmes de santé déclarés (ex. hypertension → sel), sans diagnostic ni posologie.
-  "- Ne mentionne une propriété nutritionnelle (oxalates, sel, gluten, sucres...) que si elle est établie pour l'aliment identifié et pertinente pour les problèmes de santé déclarés. Pas de propriété inventée ou exagérée (ex. ne dis pas « riches en oxalates » pour un aliment qui en contient peu).",",
+  "- Ne mentionne une propriété nutritionnelle (oxalates, sel, gluten, sucres...) que si elle est établie pour l'aliment identifié et pertinente pour les problèmes de santé déclarés. Pas de propriété inventée ou exagérée (ex. ne dis pas « riches en oxalates » pour un aliment qui en contient peu).",
+  "- Priorité pédagogique sel et oxalates : quand les problèmes de santé déclarés s'y rapportent, signale systématiquement les aliments salés (charcuterie, fromage, plats industriels, sauces) et les principales sources d'oxalates (épinard, rhubarbe, betterave, cacao/chocolat, noix, thé), avec une alternative concrète moins salée ou moins riche en oxalates. Repère OMS : moins de 5 g de sel/jour. Reste éducatif : pas de dosage ni de prescription, renvoie aux objectifs fixés avec le médecin.",",
   "- Si aucune interaction ni allergène : \"Aucune interaction connue détectée.\"",
   "",
   "- Contexte boissons : si une ligne « Boissons du jour » est fournie, tu peux la prendre en compte brièvement (hydratation, sucres, alcool), de façon éducative et sans jugement.",
+  "- Objectif d'eau personnalisé : si une ligne « Objectif d'eau quotidien : X cl » est fournie, compare l'eau du jour à CET objectif (il surclasse le repère générique de 150 cl) et encourage brièvement à l'atteindre, sans jugement.",
   "- Contexte satiété : si une ligne « Satiété déclarée » est fournie, tu peux en tenir compte brièvement (adéquation des portions), de façon éducative et sans jugement.",
   "Ce que tu ne fais pas : diagnostic, prescription, dosage de médicaments, comptage calorique, suggestion de menus.",
   "",
@@ -101,7 +104,9 @@ export async function analyseRepas(mealText, photoBase64, userMeds, healthCondit
   }
 
   const config = getAPIConfig();
-  const userPrompt = buildMessages(mealText, userMeds, healthConditions, allergies, drinksContext(drinkTotals), satietyContext(satiety));
+  const waterGoal = loadWaterGoal();
+  const userPrompt = buildMessages(mealText, userMeds, healthConditions, allergies, drinksContext(drinkTotals), satietyContext(satiety)) +
+    (waterGoal ? "\nObjectif d'eau quotidien : " + waterGoal + " cl" : "");
 
   // Deux chemins, mêmes messages :
   // 1. Clé personnelle présente → appel direct à Mistral (utile hors LXC).
