@@ -4,6 +4,7 @@ export const KEYS = {
   REPAS: "carnet_repas",
   MEDS: "carnet_medicaments",
   WATER: "carnet_eau_historique",
+  WATER_GOAL: "carnet_water_goal",
   DARK_MODE: "carnet_dark_mode",
   HEALTH: "carnet_health_conditions",
   ALLERGIES: "carnet_allergies",
@@ -97,6 +98,27 @@ export function loadWaterHistory() {
 
 export function saveWaterHistory(history) {
   localStorage.setItem(KEYS.WATER, JSON.stringify(history));
+}
+
+// === OBJECTIF D'EAU QUOTIDIEN (cl) — réglable dans les Paramètres ===
+// Pur, testé : 150 par défaut (repère PNNS ~1,5 l/jour), borné 50–500 cl,
+// valeur non numérique, vide ou négative → 150.
+export function normalizeWaterGoal(v) {
+  const n = Math.round(Number(v));
+  if (!isFinite(n) || n <= 0) return 150;
+  return Math.min(500, Math.max(50, n));
+}
+
+export function loadWaterGoal() {
+  try {
+    return normalizeWaterGoal(localStorage.getItem(KEYS.WATER_GOAL));
+  } catch (e) {
+    return 150; // hors navigateur (tests Node) : défaut PNNS
+  }
+}
+
+export function saveWaterGoal(cl) {
+  localStorage.setItem(KEYS.WATER_GOAL, String(normalizeWaterGoal(cl)));
 }
 
 // === MODE SOMBRE ===
