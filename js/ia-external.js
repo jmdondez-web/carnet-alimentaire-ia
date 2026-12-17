@@ -97,6 +97,58 @@ export function extractPhotoVerdict(raw) {
   return { analysis: analysis, verdict: verdict, repas: repas, question: question };
 }
 
+// --- Négations déclarées par l'utilisateur : « sans X », « aucun X », « pas de X » ---
+// Pur, testé. Le modèle photo ignore régulièrement ces négations (constaté 17/12 :
+// « aucun citron » + quartiers visibles → avertissement citron quand même, même avec
+// une règle explicite dans le prompt). Le filtrage est donc DÉTERMINISTE côté client :
+// on retire des lignes candidats/avertissements toute mention d'un aliment nié.
+export function extractNegations(mealText) {
+  const t = normFr(mealText || "");
+  const negs = [];
+  const re = /\b(?:sans|aucun|aucune|pas de|pas d)\s+([a-z][a-z'-]{0,24})/g;
+  let m;
+  while ((m = re.exec(t))) negs.push(m[1]);
+  return [...new Set(negs)];
+}
+
+// Normalisation : minuscules, accents et apostrophes typographiques retirés. Pur.
+function normFr(s) {
+  return (s || "").toLowerCase().replace(/œ/g, "oe").replace(/æ/g, "ae").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/’/g, "'");
+}
+
+// Racine de comparaison : singulier approximatif (tomates → tomate, œufs → œuf→oeuf).
+function stemFr(w) {
+  return normFr(w).replace(/(s|x)$/, "");
+}
+
+// True si la ligne mentionne un aliment nié. Pur, testé.
+export function lineMentionsNegation(line, negations) {
+  const n = normFr(line);
+  return (negations || []).some(x => n.includes(stemFr(x)));
+}
+
+// Retire les lignes candidats (•), avertissements (⚠️) et questions (❓) qui
+// mentionnent un aliment nié. Les autres lignes sont conservées. Pur, testé.
+export function filterNegations(raw, negations) {
+  const text = raw || "";
+  if (!negations || negations.length === 0) return { analysis: text, removed: false };
+  let removed = false;
+  const kept = text.split("\n").filter(line => {
+    const n = normFr(line);
+    const isFilteredLine = n.includes("⚠") || n.includes("❓") || n.trim().startsWith("•");
+    if (isFilteredLine && lineMentionsNegation(line, negations)) { removed = true; return false; }
+    return true;
+  });
+  return { analysis: kept.join("\n"), removed: removed };
+}
+
+// Retire les aliments niés de la liste [REPAS] (candidats à confirmer). Pur, testé.
+export function filterRepasNegations(repas, negations) {
+  if (!repas || !negations || negations.length === 0) return repas;
+  const kept = repas.split(",").map(s => s.trim()).filter(item => item && !lineMentionsNegation(item, negations));
+  return kept.join(", ") || null;
+}
+
 export async function analyseRepas(mealText, photoBase64, userMeds, healthConditions = [], allergies = [], drinkTotals = null, satiety = null) {
   const settings = getIASettings();
   if (settings.mode !== "external") {
@@ -170,7 +222,18 @@ export async function analyseRepas(mealText, photoBase64, userMeds, healthCondit
     }
 
     const parsed = extractPhotoVerdict(data.choices?.[0]?.message?.content || "Analyse non disponible");
-    return { success: true, analysis: parsed.analysis, photoVerdict: parsed.verdict, photoRepas: parsed.repas, photoQuestion: parsed.question };
+    // Filtrage déterministe des aliments niés (« sans X », « aucun X », « pas de X ») :
+    // le modèle peut les voir sur la photo, mais l'utilisateur a le dernier mot.
+    const negs = extractNegations(mealText);
+    let analysis = parsed.analysis;
+    let repas = parsed.repas;
+    if (negs.length > 0) {
+      const f = filterNegations(analysis, negs);
+      analysis = f.analysis;
+      if (f.removed) analysis += "\n(" + negs.join(", ") + " retiré(s) de l'analyse : tu as indiqué qu'il n'y en a pas.)";
+      repas = filterRepasNegations(repas, negs);
+    }
+    return { success: true, analysis: analysis, photoVerdict: parsed.verdict, photoRepas: repas, photoQuestion: parsed.question };
   } catch(e) {
     return { success: false, error: e.message };
   }
