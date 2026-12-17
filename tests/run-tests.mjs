@@ -9,7 +9,7 @@ import { classifyFinal } from "../js/voice.js";
 import { filterMealsByDays, waterRowsByDays } from "../js/print.js";
 import { drinkTypeOf, getDailyTotals } from "../js/water.js";
 import { computeStats, critiqueLocale, formatCritiqueIA, FAMILLES } from "../js/trends.js";
-import { extractPhotoVerdict, drinksContext } from "../js/ia-external.js";
+import { extractPhotoVerdict, drinksContext, extractNegations, lineMentionsNegation, filterNegations, filterRepasNegations } from "../js/ia-external.js";
 import { isSatiety, satietyLabel, satietyEmoji, satietyContext } from "../js/satiety.js";
 import { matchInteractions } from "../js/ia.js";
 import { hasExternalWarning } from "../js/ia.js";
@@ -714,6 +714,44 @@ test("critiqueLocale : objectif personnalisé 300 cl (sous l'objectif / conforme
 test("critiqueLocale : sans objectif fourni → repère 150 inchangé (non-régression)", () => {
   const s = computeStats(30, { meals: [{ datetime: "2026-11-02T12:00", text: "soupe" }], water: { "2026-11-02": [{ cl: 90 }] } }, NOW);
   assert.ok(critiqueLocale(s).includes("en dessous de ton objectif (150 cl/jour)"));
+});
+
+console.log("");
+// Négations déclarées (« sans X », « aucun X ») — filtrage déterministe côté client :
+// le modèle photo les ignore régulièrement, l'utilisateur a le dernier mot.
+console.log("Négations déclarées (sans X / aucun X) :");
+test("extractNegations : aucun citron / sans œufs / pas de gluten, pluriels et accents", () => {
+  assert.deepEqual(extractNegations("Petite Frites, sauce, boulette cuite et aucun citron"), ["citron"]);
+  assert.deepEqual(extractNegations("Salade chou chinois et tomates sans œufs"), ["oeufs"]);
+  assert.deepEqual(extractNegations("soupe sans gluten et pas de sel"), ["gluten", "sel"]);
+  assert.deepEqual(extractNegations("aucun citron, sans citron"), ["citron"]);
+  assert.deepEqual(extractNegations(""), []);
+  assert.deepEqual(extractNegations(null), []);
+  assert.deepEqual(extractNegations("salade de lentilles"), []);
+});
+test("lineMentionsNegation : insensible aux accents et au pluriel", () => {
+  assert.equal(lineMentionsNegation("Ton repas contient des tomates, riches en oxalates.", ["tomate"]), true);
+  assert.equal(lineMentionsNegation("• Quartiers de citron (non pressés) — confiance : élevée", ["citron"]), true);
+  assert.equal(lineMentionsNegation("• Frites — confiance : élevée", ["citron"]), false);
+});
+test("filterNegations : avertissement et candidat niés retirés, le reste conservé", () => {
+  const raw = "• Frites — confiance : élevée\n• Quartiers de citron (non pressés) — confiance : élevée\n⚠️ Ton repas contient du citron, qui peut favoriser les calculs rénaux.\n⚠️ La sauce pourrait contenir du sel.\nAucune interaction connue détectée.";
+  const f = filterNegations(raw, ["citron"]);
+  assert.equal(f.removed, true);
+  assert.ok(!f.analysis.includes("citron"));
+  assert.ok(f.analysis.includes("Frites"));
+  assert.ok(f.analysis.includes("La sauce pourrait contenir du sel"));
+  assert.ok(f.analysis.includes("Aucune interaction"));
+  // sans négation : texte intact
+  const f0 = filterNegations(raw, []);
+  assert.equal(f0.analysis, raw);
+  assert.equal(f0.removed, false);
+});
+test("filterRepasNegations : aliment nié retiré de la liste [REPAS]", () => {
+  assert.equal(filterRepasNegations("frites, sauce, boulette, citron", ["citron"]), "frites, sauce, boulette");
+  assert.equal(filterRepasNegations("frites, sauce", ["citron"]), "frites, sauce");
+  assert.equal(filterRepasNegations(null, ["citron"]), null);
+  assert.equal(filterRepasNegations("citron", ["citron"]), null);
 });
 
 console.log("");
