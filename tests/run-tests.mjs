@@ -9,7 +9,7 @@ import { classifyFinal } from "../js/voice.js";
 import { filterMealsByDays, waterRowsByDays } from "../js/print.js";
 import { drinkTypeOf, getDailyTotals } from "../js/water.js";
 import { computeStats, critiqueLocale, formatCritiqueIA, FAMILLES } from "../js/trends.js";
-import { extractPhotoVerdict, drinksContext, extractNegations, lineMentionsNegation, filterNegations, filterRepasNegations } from "../js/ia-external.js";
+import { extractPhotoVerdict, drinksContext, extractNegations, lineMentionsNegation, filterNegations, filterRepasNegations, filterInventedOxalates, filterGhostAlcohol } from "../js/ia-external.js";
 import { isSatiety, satietyLabel, satietyEmoji, satietyContext } from "../js/satiety.js";
 import { matchInteractions } from "../js/ia.js";
 import { hasExternalWarning } from "../js/ia.js";
@@ -752,6 +752,35 @@ test("filterRepasNegations : aliment nié retiré de la liste [REPAS]", () => {
   assert.equal(filterRepasNegations("frites, sauce", ["citron"]), "frites, sauce");
   assert.equal(filterRepasNegations(null, ["citron"]), null);
   assert.equal(filterRepasNegations("citron", ["citron"]), null);
+});
+
+test("filterInventedOxalates : « tomates riches en oxalates » retiré, épinards conservés", () => {
+  const raw = "- Salade de tomates – confiance : élevée\n⚠️ Ton repas contient des tomates, riches en oxalates. Consulte ton médecin.\n⚠️ Les épinards sont riches en oxalates, limite ta consommation.\nAucune interaction connue détectée.";
+  const f = filterInventedOxalates(raw);
+  assert.equal(f.removed.length, 1);
+  assert.ok(f.removed[0].includes("tomates"));
+  assert.ok(!f.analysis.includes("tomates, riches"));
+  assert.ok(f.analysis.includes("épinards"));
+  // sans mention d'oxalate : texte intact
+  const f0 = filterInventedOxalates("⚠️ Le sel est présent en quantité élevée.");
+  assert.equal(f0.removed.length, 0);
+});
+
+test("filterGhostAlcohol : interactions alcool retirées sans alcool, conservées avec", () => {
+  const raw = "⚠️ [Alcool] peut interagir avec [Bisoprolol]. Consulte ton médecin.\n⚠️ [Alcool] peut aggraver l'hypertension. Limite ta consommation.\n⚠️ [Tomate] peut interagir avec [Bisoprolol].\nAucune interaction connue détectée.";
+  // salade de tomates : aucun alcool -> lignes alcool retirées, tomate conservée
+  const f = filterGhostAlcohol(raw, "Salade de tomates", "salade de tomates", null);
+  assert.equal(f.removed.length, 2);
+  assert.ok(!f.analysis.includes("[Alcool]"));
+  assert.ok(f.analysis.includes("[Tomate]"));
+  // alcool déclaré dans le texte -> tout conservé
+  const f2 = filterGhostAlcohol(raw, "verre de vin rouge", "vin", null);
+  assert.equal(f2.removed.length, 0);
+  assert.equal(f2.analysis, raw);
+  // alcool dans les boissons du jour -> tout conservé
+  const f3 = filterGhostAlcohol(raw, "Salade de tomates", "salade de tomates", { alcool: 12 });
+  assert.equal(f3.removed.length, 0);
+  assert.equal(f3.analysis, raw);
 });
 
 console.log("");
