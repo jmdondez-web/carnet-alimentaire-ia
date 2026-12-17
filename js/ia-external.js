@@ -149,6 +149,68 @@ export function filterRepasNegations(repas, negations) {
   return kept.join(", ") || null;
 }
 
+// --- Affirmations inventées par le modèle, deuxième famille constatée le 17/12 ---
+// « Salade de tomates » → « tomates, riches en oxalates » (faux : ~5-10 mg/100 g,
+// tomate pauvre en oxalates) + 4 interactions « Alcool » sans alcool dans le repas.
+// mistral-small ignore les règles du prompt (PR #46, re-testé) : filtrage
+// DÉTERMINISTE côté client, même logique que les négations (PR #49).
+
+// Aliments pauvres en oxalates (< ~10 mg/100 g), liste non exhaustive. Pur.
+const LOW_OXALATE = [
+  "tomate", "concombre", "champignon", "brocoli", "chou-fleur", "chou",
+  "courgette", "carotte", "salade", "laitue", "endive", "asperge", "radis",
+  "poivron", "aubergine", "celeri", "haricot vert", "petit pois",
+  "pomme", "banane", "melon", "pasteque", "poire", "cerise", "peche", "abricot"
+];
+
+// True si la ligne affirme qu'un aliment pauvre en oxalates en est riche. Pur, testé.
+export function lineMentionsFalseOxalate(line) {
+  const n = normFr(line);
+  if (!n.includes("oxalate")) return false;
+  return LOW_OXALATE.some(f => n.includes(stemFr(f)));
+}
+
+// Retire les lignes ⚠️/❓/• affirmant à tort qu'un aliment pauvre est riche en
+// oxalates. Renvoie le texte filtré et les lignes retirées. Pur, testé.
+export function filterInventedOxalates(raw) {
+  const text = raw || "";
+  const removed = [];
+  const kept = text.split("\n").filter(line => {
+    const n = normFr(line);
+    const isFilteredLine = n.includes("⚠") || n.includes("❓") || n.trim().startsWith("•");
+    if (isFilteredLine && lineMentionsFalseOxalate(line)) { removed.push(line.trim()); return false; }
+    return true;
+  });
+  return { analysis: kept.join("\n"), removed };
+}
+
+// True si la ligne mentionne une boisson alcoolisée. Pur.
+export function lineMentionsAlcohol(line) {
+  return /alcool|\bvin\b|champagne|biere|cidre|rhum|vodka|whisky|pastis|porto/.test(normFr(line));
+}
+
+// True si l'alcool est réellement présent : texte du repas, candidats [REPAS]
+// ou boissons du jour déclarées (drinkTotals.alcool). Pur, testé.
+export function alcoholPresent(mealText, repas, drinkTotals) {
+  const ctx = (mealText || "") + " " + (repas || "");
+  if (lineMentionsAlcohol(ctx)) return true;
+  return !!(drinkTotals && drinkTotals.alcool > 0);
+}
+
+// Retire les lignes ⚠️ mentionnant l'alcool alors qu'aucun alcool n'apparaît
+// dans le repas ou les boissons déclarées. Pur, testé.
+export function filterGhostAlcohol(raw, mealText, repas, drinkTotals) {
+  const text = raw || "";
+  if (alcoholPresent(mealText, repas, drinkTotals)) return { analysis: text, removed: [] };
+  const removed = [];
+  const kept = text.split("\n").filter(line => {
+    const n = normFr(line);
+    if (n.includes("⚠") && lineMentionsAlcohol(line)) { removed.push(line.trim()); return false; }
+    return true;
+  });
+  return { analysis: kept.join("\n"), removed };
+}
+
 export async function analyseRepas(mealText, photoBase64, userMeds, healthConditions = [], allergies = [], drinkTotals = null, satiety = null) {
   const settings = getIASettings();
   if (settings.mode !== "external") {
@@ -232,6 +294,16 @@ export async function analyseRepas(mealText, photoBase64, userMeds, healthCondit
       analysis = f.analysis;
       if (f.removed) analysis += "\n(" + negs.join(", ") + " retiré(s) de l'analyse : tu as indiqué qu'il n'y en a pas.)";
       repas = filterRepasNegations(repas, negs);
+    }
+    // Filtrage déterministe des affirmations inventées (constats du 17/12) :
+    // oxalates attribués à tort à un aliment pauvre, interactions alcool fantômes.
+    const fOx = filterInventedOxalates(analysis);
+    if (fOx.removed.length > 0) {
+      analysis = fOx.analysis + "\n(Avertissement oxalates retiré : cet aliment est pauvre en oxalates, l'information n'était pas fondée.)";
+    }
+    const fAlc = filterGhostAlcohol(analysis, mealText, repas, drinkTotals);
+    if (fAlc.removed.length > 0) {
+      analysis = fAlc.analysis + "\n(Avertissements alcool retirés : aucun alcool dans ce repas.)";
     }
     return { success: true, analysis: analysis, photoVerdict: parsed.verdict, photoRepas: repas, photoQuestion: parsed.question };
   } catch(e) {
