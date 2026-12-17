@@ -16,7 +16,7 @@ import { hasExternalWarning } from "../js/ia.js";
 import { showInteractionBadge, leadingEmoji, mealEmojiPrefix, mealAlertText } from "../js/ui.js";
 import { pickAnalysisPhoto } from "../js/camera.js";
 import { getIAEndpoint, isProxyConfigured } from "../js/ia-settings.js";
-import { sortMealsByDatetimeDesc, updateMealInList, removeMealFromList } from "../js/storage.js";
+import { sortMealsByDatetimeDesc, updateMealInList, removeMealFromList, normalizeWaterGoal } from "../js/storage.js";
 import { localDateISO, localDatetimeISO } from "../js/storage.js";
 import { splitCandidates, evaluateCandidates, buildEntry, capJournal, journalStats } from "../js/journal.js";
 import { splitItems, tokens, scoreMatch, matchFood, matchMealItems, flags, formatLine } from "../js/ciqual.js";
@@ -690,6 +690,30 @@ test("formatLine : trouvé avec kcal/100 g, introuvable honnête", () => {
   assert.ok(line.includes("pommes de terre"));
   const nf = formatLine({ match: null, score: 0 });
   assert.ok(nf.includes("non trouvé"));
+});
+
+// Objectif d'eau quotidien — helpers purs (réglage Paramètres, défaut PNNS 150).
+console.log("");
+console.log("Objectif d'eau quotidien :");
+test("normalizeWaterGoal : défaut 150, borné 50–500, arrondi", () => {
+  assert.equal(normalizeWaterGoal(undefined), 150);
+  assert.equal(normalizeWaterGoal("abc"), 150);
+  assert.equal(normalizeWaterGoal(0), 150);
+  assert.equal(normalizeWaterGoal(-20), 150);
+  assert.equal(normalizeWaterGoal("300"), 300);
+  assert.equal(normalizeWaterGoal(297.4), 297);
+  assert.equal(normalizeWaterGoal(9999), 500);
+  assert.equal(normalizeWaterGoal(10), 50);
+});
+test("critiqueLocale : objectif personnalisé 300 cl (sous l'objectif / conforme)", () => {
+  const s = computeStats(30, { meals: [{ datetime: "2026-11-02T12:00", text: "soupe" }], water: { "2026-11-02": [{ cl: 150 }] } }, NOW);
+  assert.ok(critiqueLocale(s, 300).includes("en dessous de ton objectif (300 cl/jour)"));
+  const s2 = computeStats(30, { meals: [{ datetime: "2026-11-02T12:00", text: "soupe" }], water: { "2026-11-02": [{ cl: 310 }] } }, NOW);
+  assert.ok(critiqueLocale(s2, 300).includes("conforme à ton objectif (300 cl/jour)"));
+});
+test("critiqueLocale : sans objectif fourni → repère 150 inchangé (non-régression)", () => {
+  const s = computeStats(30, { meals: [{ datetime: "2026-11-02T12:00", text: "soupe" }], water: { "2026-11-02": [{ cl: 90 }] } }, NOW);
+  assert.ok(critiqueLocale(s).includes("en dessous de ton objectif (150 cl/jour)"));
 });
 
 console.log("");
