@@ -20,6 +20,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   renderHealthConditions();
   renderAllergies();
   updateClearMedsVisibility();
+  initWaterGoal();
 
   UISettings.renderIASettingsPanel('iaSettingsPanel');
   PWA.initDarkMode();
@@ -214,6 +215,21 @@ function revokeExternalConsent() {
   toast('Consentement révoqué — mode local');
 }
 
+// --- Objectif d'eau quotidien (cl) : réglable, borné 50-500, défaut PNNS 150 ---
+function initWaterGoal() {
+  const input = document.getElementById('waterGoalInput');
+  if (input) input.value = Storage.loadWaterGoal();
+}
+
+function saveWaterGoalFromInput() {
+  const input = document.getElementById('waterGoalInput');
+  if (!input) return;
+  const goal = Storage.normalizeWaterGoal(parseInt(input.value, 10));
+  Storage.saveWaterGoal(goal);
+  input.value = goal;
+  toast('Objectif d\'eau : ' + goal + ' cl/jour ✓');
+}
+
 // --- Événements ---
 function bindEvents() {
   // Ajout médicament : validation, confirmation, remise à blanc
@@ -256,6 +272,15 @@ function bindEvents() {
   if (addAllergyBtn) addAllergyBtn.addEventListener('click', handleAddAllergy);
   const allergyInput = document.getElementById('allergyInput');
   if (allergyInput) allergyInput.addEventListener('keydown', e => { if (e.key === 'Enter') handleAddAllergy(); });
+
+  // Objectif d'eau quotidien
+  const waterGoalInput = document.getElementById('waterGoalInput');
+  const saveWaterGoalBtn = document.getElementById('saveWaterGoalBtn');
+  if (saveWaterGoalBtn) saveWaterGoalBtn.addEventListener('click', saveWaterGoalFromInput);
+  if (waterGoalInput) {
+    waterGoalInput.addEventListener('change', saveWaterGoalFromInput);
+    waterGoalInput.addEventListener('keydown', e => { if (e.key === 'Enter') saveWaterGoalFromInput(); });
+  }
 
   // Effacements ciblés
   const clearMedsBtn = document.getElementById('clearMedsBtn');
