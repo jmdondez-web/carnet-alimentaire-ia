@@ -113,7 +113,7 @@ export function computeStats(days, data, now) {
   };
 }
 
-export function critiqueLocale(stats) {
+export function critiqueLocale(stats, waterGoal = 150) {
   const L = [];
   L.push("Points observés sur la période (" + stats.days + " jours, dont " + stats.joursUtilisation + " avec des données) :");
   L.push("Hypothèse : sans grammage, chaque aliment vaut une portion individuelle standard.");
@@ -130,10 +130,10 @@ export function critiqueLocale(stats) {
     if (nb >= 5 && gras && gras.portions / nb > 0.4) {
       L.push("- Aliments gras ou sucrés fréquents (plus de 4 repas sur 10) : le PNNS recommande d'en limiter la fréquence.");
     }
-    if (stats.avgEau > 0 && stats.avgEau < 100) {
-      L.push("- Hydratation moyenne de " + Math.round(stats.avgEau) + " cl/jour sur tes jours d'utilisation, en dessous du repère (~150 cl/jour).");
-    } else if (stats.avgEau >= 150) {
-      L.push("- Hydratation moyenne conforme au repère (~150 cl/jour).");
+    if (stats.avgEau > 0 && stats.avgEau < Math.round(waterGoal * 2 / 3)) {
+      L.push("- Hydratation moyenne de " + Math.round(stats.avgEau) + " cl/jour sur tes jours d'utilisation, en dessous de ton objectif (" + waterGoal + " cl/jour).");
+    } else if (stats.avgEau >= waterGoal) {
+      L.push("- Hydratation moyenne conforme à ton objectif (" + waterGoal + " cl/jour).");
     }
     if (stats.alcoolJours > 0) {
       L.push("- Alcool relevé sur " + stats.alcoolJours + " jour(s) de la période (suivi éducatif, sans jugement).");
@@ -166,14 +166,14 @@ export function formatCritiqueIA(raw) {
     .replace(/\[REPERE\]/g, "🎯 Repère PNNS :");
 }
 
-export function buildExternalPrompt(stats) {
+export function buildExternalPrompt(stats, waterGoal = 150) {
   const famText = stats.famCounts.map(function(f) { return f.nom + " : " + f.portions + " portions (standard)"; }).join("\n");
   const mealsText = stats.meals.slice(0, 80).map(function(m) {
     return "- " + m.text;
   }).join("\n");
   return "Période analysée : " + stats.days + " jours (jours avec données : " + stats.joursUtilisation + ")\n" +
     "Repas enregistrés : " + stats.meals.length + " (" + stats.avgRepas.toFixed(1) + "/jour d'utilisation)\n" +
-    "Eau moyenne : " + Math.round(stats.avgEau) + " cl/jour d'utilisation (repère ~150 cl)\n" +
+    "Eau moyenne : " + Math.round(stats.avgEau) + " cl/jour d'utilisation (objectif personnalisé : " + waterGoal + " cl/jour)\n" +
     (stats.alcoolJours > 0 ? "Alcool relevé sur " + stats.alcoolJours + " jour(s) de la période\n" : "") +
     (stats.satiete && (stats.satiete.insuffisant + stats.satiete.correct + stats.satiete.excessif) > 0
       ? "Satiété déclarée : " + stats.satiete.insuffisant + " « pas assez », " + stats.satiete.correct + " « correct », " + stats.satiete.excessif + " « trop »\n"
@@ -240,19 +240,19 @@ async function runCritique(stats) {
 
   if (externalWanted) {
     critiqueEl.textContent = "⏳ Analyse IA en cours…";
-    const res = await analyseTendances(buildExternalPrompt(stats));
+    const res = await analyseTendances(buildExternalPrompt(stats, Storage.loadWaterGoal()));
     if (res.success && res.analysis) {
       setBadge("external", "données transmises le temps de l'analyse, rien de stocké");
       critiqueEl.textContent = formatCritiqueIA(res.analysis);
       return;
     }
     setBadge("local", "repli : IA externe indisponible (" + (res.error || "erreur") + ")");
-    critiqueEl.textContent = critiqueLocale(stats);
+    critiqueEl.textContent = critiqueLocale(stats, Storage.loadWaterGoal());
     return;
   }
 
   setBadge("local", settings.mode !== "external" ? "mode local actif" : "clé absente");
-  critiqueEl.textContent = critiqueLocale(stats);
+  critiqueEl.textContent = critiqueLocale(stats, Storage.loadWaterGoal());
 }
 
 function currentPeriodDays() {

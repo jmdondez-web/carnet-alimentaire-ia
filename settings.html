@@ -47,6 +47,16 @@
       <p class="info-note">Ces informations aident l'IA à mieux contextualiser ses alertes. Ajoutez vos diagnostics pour affiner les conseils (ex: hypertension → alerte sel).</p>
     </div>
 
+    <!-- SECTION HYDRATATION (objectif d'eau quotidien) -->
+    <div class="settings-card">
+      <h2>💧 Objectif d'eau quotidien</h2>
+      <div class="med-input-group">
+        <input type="number" id="waterGoalInput" min="50" max="500" step="10" inputmode="numeric" placeholder="150">
+        <button id="saveWaterGoalBtn" class="btn btn-secondary btn-sm">💾 Enregistrer</button>
+      </div>
+      <p class="info-note">En centilitres. Repère PNNS : ~150 cl (1,5 l/jour). Adaptez à votre situation sur conseil de votre médecin (ex. 300 cl). L'objectif s'affiche sur l'accueil (barre d'eau) et personnalise les conseils IA d'hydratation. Valeur bornée 50–500 cl.</p>
+    </div>
+
     <!-- SECTION ALLERGIES (optionnel) -->
     <div class="settings-card">
       <h2>🥜 Allergies & intolérances</h2>

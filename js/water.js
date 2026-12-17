@@ -1,4 +1,4 @@
-import { loadWaterHistory, saveWaterHistory, localDateISO } from './storage.js';
+import { loadWaterHistory, saveWaterHistory, localDateISO, loadWaterGoal } from './storage.js';
 
 // history : { "YYYY-MM-DD": [ {cl: 33, time: "14:32", type: "eau"}, ... ] }
 // Types de boissons : "eau" (hydratation, comptée dans l'objectif), "sucre" (sucrées), "alcool".
@@ -16,6 +16,12 @@ export function drinkTypeOf(entry) {
 }
 
 let history = {};
+
+// Objectif d'eau quotidien personnalisé (cl) — réglable dans les Paramètres,
+// défaut 150 (repère PNNS). La normalisation (borne 50-500) vit dans storage.js.
+export function getWaterGoal() {
+  return loadWaterGoal();
+}
 
 function migrateOld(entry) {
   if (Array.isArray(entry)) return entry;
@@ -83,8 +89,14 @@ export function updateWaterUI(totalElemId, progressElemId, date = null, extrasEl
   const progressElem = document.getElementById(progressElemId);
   const extrasElem = extrasElemId ? document.getElementById(extrasElemId) : null;
 
+  const goal = getWaterGoal();
+  const goalLabel = document.getElementById("waterGoalLabel");
+  if (goalLabel) goalLabel.innerText = "/ " + goal + " cl";
   if (totalElem) totalElem.innerText = totals.eau;
-  if (progressElem) progressElem.value = Math.min(totals.eau, 150);
+  if (progressElem) {
+    progressElem.max = goal;
+    progressElem.value = Math.min(totals.eau, goal);
+  }
   if (extrasElem) {
     const parts = [];
     if (totals.sucre > 0) parts.push("🥤 " + totals.sucre + " cl");
