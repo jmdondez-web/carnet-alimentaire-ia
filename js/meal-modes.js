@@ -20,6 +20,20 @@ let currentMode = null;
 let chipsEditing = false;
 let onQuickMealCallback = null;
 
+// Normalise un raccourci « sur le pouce » (fonction pure, testée) :
+// libellé tronqué à 30 caractères, contenu par défaut = libellé.
+export function normalizeQuickMeal(label, text) {
+  const l = (label || '').trim().slice(0, 30);
+  const t = (text || '').trim();
+  return { label: l, text: t || l };
+}
+
+function escapeHtml(s) {
+  return String(s || '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
 // Initialise les modes. onQuickMeal(mealText) est appelé quand une chip est tapée
 // (le reste — enregistrement, analyse — reste géré par app.js, un seul flux).
 export function initMealModes(onQuickMeal) {
@@ -35,7 +49,7 @@ export function initMealModes(onQuickMeal) {
     });
   });
 
-  // Mode sur le pouce : chips personnalisables
+  // Mode sur le pouce : chips personnalisables (libellé + contenu détaillé)
   renderChips();
 
   const editBtn = document.getElementById('editChipsBtn');
@@ -87,14 +101,18 @@ function renderChips() {
   const chipsWrap = document.getElementById('quickChips');
   if (!chipsWrap) return;
   const meals = getQuickMeals();
-  chipsWrap.innerHTML = meals.map((m, i) =>
-    chipsEditing
-      ? `<span class="chip chip-edit"><button class="chip-label" data-i="${i}">${m.label}</button><button class="chip-del" data-i="${i}" aria-label="Supprimer">✖️</button></span>`
-      : `<button class="chip" data-i="${i}">${m.label}</button>`
-  ).join('');
+  chipsWrap.innerHTML = meals.map((m, i) => {
+    const desc = (m.text || '').trim() && m.text !== m.label
+      ? '<span class="chip-desc">' + escapeHtml(m.text) + '</span>'
+      : '';
+    return chipsEditing
+      ? '<span class="chip chip-edit"><button class="chip-label" data-i="' + i + '">' + escapeHtml(m.label) + desc + '</button><button class="chip-del" data-i="' + i + '" aria-label="Supprimer">✖️</button></span>'
+      : '<button class="chip" data-i="' + i + '" title="' + escapeHtml(m.text || m.label) + '">' + escapeHtml(m.label) + '</button>';
+  }).join('');
 
   chipsWrap.querySelectorAll('.chip').forEach(chip => {
     chip.addEventListener('click', () => {
+      if (chipsEditing) return; // en édition, les chips ne sauvent pas de repas
       const meal = getQuickMeals()[parseInt(chip.dataset.i)];
       onQuickMealCallback(meal);
     });
@@ -105,13 +123,15 @@ function renderChips() {
       lbl.addEventListener('click', () => {
         const i = parseInt(lbl.dataset.i);
         const meals = getQuickMeals();
-        const newLabel = prompt('Renommer (garde un emoji au début) :', meals[i].label);
-        if (newLabel && newLabel.trim()) {
-          meals[i].label = newLabel.trim().slice(0, 30);
-          meals[i].text = meals[i].text || newLabel.trim();
-          saveQuickMeals(meals);
-          renderChips();
-        }
+        const meal = meals[i];
+        const newLabel = prompt('Renommer (garde un emoji au début) :', meal.label);
+        if (newLabel === null || !newLabel.trim()) return;
+        const curText = meal.text && meal.text !== meal.label ? meal.text : '';
+        const newText = prompt('Contenu enregistré quand tu tapes ce raccourci (vide = le libellé seul).\nEx : 2 tartines beurrées de pain gris, fromage blanc', curText);
+        if (newText === null) return;
+        meals[i] = normalizeQuickMeal(newLabel, newText);
+        saveQuickMeals(meals);
+        renderChips();
       });
     });
     chipsWrap.querySelectorAll('.chip-del').forEach(del => {
@@ -142,8 +162,10 @@ function addChipFromInput() {
   const input = document.getElementById('newChipInput');
   if (!input || !input.value.trim()) return;
   const label = input.value.trim().slice(0, 30);
+  const desc = prompt("Contenu du raccourci (facultatif, vide = libellé).\nEx : müesli avec lait d'amande", '');
+  if (desc === null) return; // annulé : on n'ajoute pas la chip
   const meals = getQuickMeals();
-  meals.push({ label, text: label });
+  meals.push(normalizeQuickMeal(label, desc));
   saveQuickMeals(meals);
   input.value = '';
   renderChips();

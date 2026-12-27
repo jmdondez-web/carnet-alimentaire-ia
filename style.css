@@ -328,3 +328,6 @@ body.dark .nav-card { border-color:rgba(255,255,255,.05); }
 
 /* ========== PAGE HISTORIQUE ========== */
 .hist-summary { font-size:var(--fs-sm); color:var(--muted); margin:0 0 var(--sp-2); }
+
+/* Chips « sur le pouce » : contenu détaillé affiché sous le libellé (mode édition) */
+.chip-desc { display: block; font-size: 0.72em; font-weight: normal; opacity: 0.75; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

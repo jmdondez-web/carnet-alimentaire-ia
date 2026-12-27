@@ -16,6 +16,7 @@ import { hasExternalWarning } from "../js/ia.js";
 import { showInteractionBadge, leadingEmoji, mealEmojiPrefix, mealAlertText } from "../js/ui.js";
 import { pickAnalysisPhoto } from "../js/camera.js";
 import { getIAEndpoint, isProxyConfigured } from "../js/ia-settings.js";
+import { normalizeQuickMeal } from "../js/meal-modes.js";
 import { sortMealsByDatetimeDesc, updateMealInList, removeMealFromList, normalizeWaterGoal } from "../js/storage.js";
 import { localDateISO, localDatetimeISO } from "../js/storage.js";
 import { splitCandidates, evaluateCandidates, buildEntry, capJournal, journalStats } from "../js/journal.js";
@@ -781,6 +782,24 @@ test("filterGhostAlcohol : interactions alcool retirées sans alcool, conservée
   const f3 = filterGhostAlcohol(raw, "Salade de tomates", "salade de tomates", { alcool: 12 });
   assert.equal(f3.removed.length, 0);
   assert.equal(f3.analysis, raw);
+});
+
+
+// Raccourcis « sur le pouce » : chaque chip a un libellé ET un contenu détaillé
+console.log("");
+console.log("Raccourcis sur le pouce (normalizeQuickMeal) :");
+test("normalizeQuickMeal : contenu par défaut = libellé, libellé tronqué à 30", () => {
+  const q = normalizeQuickMeal("☕ Petit-déj", "");
+  assert.equal(q.label, "☕ Petit-déj");
+  assert.equal(q.text, "☕ Petit-déj");
+  const d = normalizeQuickMeal("🥣 Müesli", "Müesli avec lait d'amande");
+  assert.equal(d.label, "🥣 Müesli");
+  assert.equal(d.text, "Müesli avec lait d'amende".replace("amende", "amande"));
+  const long = normalizeQuickMeal("a".repeat(40), "du texte");
+  assert.equal(long.label.length, 30);
+  const vide = normalizeQuickMeal("  ", "   ");
+  assert.equal(vide.label, "");
+  assert.equal(vide.text, "");
 });
 
 console.log("");
