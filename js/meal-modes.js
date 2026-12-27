@@ -28,6 +28,13 @@ export function normalizeQuickMeal(label, text) {
   return { label: l, text: t || l };
 }
 
+// Le bouton « Info nutritionnelle (Ciqual) » vit dans le formulaire détaillé
+// (#detailed-meal-section) : il n'a de sens qu'en mode « à table », où le champ
+// de description existe. Pur, testé — le mode « sur le pouce » le grise.
+export function ciqualEnabledForMode(mode) {
+  return mode === 'lent';
+}
+
 function escapeHtml(s) {
   return String(s || '')
     .replace(/&/g, '&amp;').replace(/</g, '&lt;')
@@ -192,6 +199,17 @@ export function setMode(mode) {
   const detailed = document.getElementById('detailed-meal-section');
   if (quick) quick.style.display = mode === 'pouce' ? 'block' : 'none';
   if (detailed) detailed.style.display = mode === 'lent' ? 'block' : 'none';
+  // Le bouton Ciqual vit dans le formulaire détaillé : grisé en mode sur le pouce
+  // (il lit #mealText, absent de ce flux). Déterministe, même logique que la
+  // visibilité de la section — aucun état incohérent possible.
+  const ciqualBtn = document.getElementById('ciqualBtn');
+  if (ciqualBtn) {
+    const enabled = ciqualEnabledForMode(mode);
+    ciqualBtn.disabled = !enabled;
+    ciqualBtn.title = enabled
+      ? ''
+      : "Disponible en mode « À table » (ou via ✏️ Modifier un repas)";
+  }
   if (mode === 'lent') {
     const ta = document.getElementById('mealText');
     if (ta) ta.focus();

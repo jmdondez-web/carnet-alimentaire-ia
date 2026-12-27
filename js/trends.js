@@ -226,7 +226,7 @@ function setBadge(kind, detail) {
   badge.classList.remove("local", "external");
   if (kind === "external") {
     badge.classList.add("external");
-    badge.textContent = "🤖 Critique générée par IA externe — Mistral (mistral-small-latest)" + (detail ? " — " + detail : "");
+    badge.textContent = "🤖 Critique générée par IA externe — Mistral (mistral-large-4-0)" + (detail ? " — " + detail : "");
   } else {
     badge.classList.add("local");
     badge.textContent = "🔍 Analyse locale — règles prédéfinies, aucune IA" + (detail ? " — " + detail : "");

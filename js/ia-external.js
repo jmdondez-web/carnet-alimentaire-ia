@@ -61,6 +61,32 @@ export function drinksContext(totals) {
   return parts.length ? "Boissons du jour : " + parts.join(" · ") : "";
 }
 
+// --- Modèles à raisonnement (Mistral Large 4, déc. 2026) ---
+// Ces modèles répondent par blocs : [{type:"thinking",...},{type:"text",text:...}]
+// au lieu d'une chaîne. On ne garde QUE les blocs de texte — le raisonnement
+// interne n'est jamais affiché ni parsé. Pur, testé.
+export function normalizeContent(content) {
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    return content
+      .filter(b => b && b.type === "text")
+      .map(b => b.text || "")
+      .join("")
+      .trim();
+  }
+  return "";
+}
+
+// Garde déterministe (constat 27/12/2026) : l'IA répond parfois « Repas non
+// exploitable. Décris ton repas en texte. » alors qu'une description texte
+// claire a été fournie. Cette réponse n'est fondée QUE sans texte exploitable.
+// Pur, testé.
+export function isFalseNonExploitable(analysis, mealText) {
+  if (!/repas\s+non\s+exploitable/i.test(analysis || "")) return false;
+  const t = (mealText || "").trim();
+  return !!(t && t !== "(photo)");
+}
+
 function buildMessages(mealText, userMeds, healthConditions, allergies, drinksLine, satietyLine) {
   const medsText = (userMeds || []).map(m => m.displayName + " (" + (m.condition || '') + ")").join(", ");
   const conditionsText = (healthConditions || []).join(", ");
@@ -267,8 +293,12 @@ export async function analyseRepas(mealText, photoBase64, userMeds, healthCondit
       data = await response.json();
     } else {
       body.model = config.model;
-      body.max_tokens = 400;
+      // Large 4 raisonne par défaut : effort bas pour une réponse directe,
+      // budget relevé pour que le bloc texte ne soit jamais tronqué
+      // (leçon Mentor IA : le raisonnement consomme les tokens).
+      body.max_tokens = 800;
       body.temperature = 0.3;
+      body.reasoning_effort = "low";
       const response = await fetch(config.url, {
         method: "POST",
         headers: {
@@ -283,7 +313,15 @@ export async function analyseRepas(mealText, photoBase64, userMeds, healthCondit
       data = await response.json();
     }
 
-    const parsed = extractPhotoVerdict(data.choices?.[0]?.message?.content || "Analyse non disponible");
+    // Modèles à raisonnement : le contenu est un tableau de blocs thinking/text.
+    // On ne garde que le texte — jamais le raisonnement interne.
+    const rawAnalysis = normalizeContent(data.choices?.[0]?.message?.content);
+    // Garde déterministe (27/12) : « Repas non exploitable » avec un texte
+    // présent = erreur du modèle, pas un verdict : repli local, jamais stocké.
+    if (isFalseNonExploitable(rawAnalysis, mealText)) {
+      return { success: false, error: "Modèle : « non exploitable » infondé (texte présent) — repli local" };
+    }
+    const parsed = extractPhotoVerdict(rawAnalysis || "Analyse non disponible");
     // Filtrage déterministe des aliments niés (« sans X », « aucun X », « pas de X ») :
     // le modèle peut les voir sur la photo, mais l'utilisateur a le dernier mot.
     const negs = extractNegations(mealText);
@@ -353,8 +391,8 @@ export async function analyseTendances(userPrompt) {
     } else {
       const config = getAPIConfig();
       body.model = config.model;
-      body.max_tokens = 600;
-      body.temperature = 0.4;
+      body.max_tokens = 800;
+      body.reasoning_effort = "low";
       const response = await fetch(config.url, {
         method: "POST",
         headers: {
@@ -368,7 +406,8 @@ export async function analyseTendances(userPrompt) {
       }
       data = await response.json();
     }
-    return { success: true, analysis: data.choices?.[0]?.message?.content || "" };
+    // Blocs thinking/text : on ne garde que le texte (même normalisation).
+    return { success: true, analysis: normalizeContent(data.choices?.[0]?.message?.content) };
   } catch (e) {
     return { success: false, error: e.message };
   }
