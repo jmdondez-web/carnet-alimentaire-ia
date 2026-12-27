@@ -199,7 +199,7 @@ function bindSettingsEvents(containerId) {
     saveBtn.addEventListener('click', async () => {
       const mode = container.querySelector('input[name="iaMode"]:checked')?.value || 'local';
       const provider = providerSelect?.value || 'mistral';
-      const model = modelSelect?.value || 'mistral-small-latest';
+      const model = modelSelect?.value || 'mistral-large-4-0';
       const apiKey = container.querySelector('#apiKeyInput')?.value || '';
       const visionEnabled = container.querySelector('#visionEnabled')?.checked || false;
 

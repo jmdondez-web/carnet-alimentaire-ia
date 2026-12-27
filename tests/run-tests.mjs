@@ -9,14 +9,14 @@ import { classifyFinal } from "../js/voice.js";
 import { filterMealsByDays, waterRowsByDays } from "../js/print.js";
 import { drinkTypeOf, getDailyTotals } from "../js/water.js";
 import { computeStats, critiqueLocale, formatCritiqueIA, FAMILLES } from "../js/trends.js";
-import { extractPhotoVerdict, drinksContext, extractNegations, lineMentionsNegation, filterNegations, filterRepasNegations, filterInventedOxalates, filterGhostAlcohol } from "../js/ia-external.js";
+import { extractPhotoVerdict, drinksContext, extractNegations, lineMentionsNegation, filterNegations, filterRepasNegations, filterInventedOxalates, filterGhostAlcohol, normalizeContent, isFalseNonExploitable } from "../js/ia-external.js";
 import { isSatiety, satietyLabel, satietyEmoji, satietyContext } from "../js/satiety.js";
 import { matchInteractions } from "../js/ia.js";
 import { hasExternalWarning } from "../js/ia.js";
 import { showInteractionBadge, leadingEmoji, mealEmojiPrefix, mealAlertText } from "../js/ui.js";
 import { pickAnalysisPhoto } from "../js/camera.js";
 import { getIAEndpoint, isProxyConfigured } from "../js/ia-settings.js";
-import { normalizeQuickMeal } from "../js/meal-modes.js";
+import { normalizeQuickMeal, ciqualEnabledForMode } from "../js/meal-modes.js";
 import { sortMealsByDatetimeDesc, updateMealInList, removeMealFromList, normalizeWaterGoal } from "../js/storage.js";
 import { localDateISO, localDatetimeISO } from "../js/storage.js";
 import { splitCandidates, evaluateCandidates, buildEntry, capJournal, journalStats } from "../js/journal.js";
@@ -311,7 +311,7 @@ test("photo sans doute → repas extrait, question null", () => {
   assert.equal(r.question, null);
   assert.equal(r.verdict, "ok");
 });
-test("absence de balises → repas et question null (aucune invention côté client)", () => {
+test("absence de balises → repas et question null (aucune invention)", () => {
   const r = extractPhotoVerdict("Analyse simple sans tag");
   assert.equal(r.repas, null);
   assert.equal(r.question, null);
@@ -800,6 +800,53 @@ test("normalizeQuickMeal : contenu par défaut = libellé, libellé tronqué à 
   const vide = normalizeQuickMeal("  ", "   ");
   assert.equal(vide.label, "");
   assert.equal(vide.text, "");
+});
+
+// Bouton Ciqual : il vit dans le formulaire détaillé (#detailed-meal-section),
+// grisé en mode « sur le pouce » (PR du 27/12/2026).
+console.log("");
+console.log("Mode sur le pouce — bouton Ciqual (ciqualEnabledForMode) :");
+test("ciqualEnabledForMode : actif en mode à table, grisé sur le pouce", () => {
+  assert.equal(ciqualEnabledForMode("lent"), true);
+  assert.equal(ciqualEnabledForMode("pouce"), false);
+  assert.equal(ciqualEnabledForMode(""), false);
+  assert.equal(ciqualEnabledForMode(null), false);
+});
+
+// Modèles à raisonnement (Mistral Large 4, déc. 2026) : la réponse arrive en
+// blocs {type:"thinking"} / {type:"text"} — on ne garde QUE le texte.
+console.log("");
+console.log("Normalisation du contenu IA (normalizeContent) :");
+test("normalizeContent : chaîne inchangée (compatibilité mistral-small)", () => {
+  assert.equal(normalizeContent("Aucune interaction connue détectée."), "Aucune interaction connue détectée.");
+  assert.equal(normalizeContent(""), "");
+  assert.equal(normalizeContent(null), "");
+});
+test("normalizeContent : blocs thinking ignorés, blocs texte concaténés", () => {
+  const blocks = [
+    { type: "thinking", thinking: [{ type: "text", text: "raisonnement interne, jamais affiché" }] },
+    { type: "text", text: "Aucune interaction connue détectée." }
+  ];
+  assert.equal(normalizeContent(blocks), "Aucune interaction connue détectée.");
+  const multi = [
+    { type: "text", text: "Ligne 1. " },
+    { type: "text", text: "Ligne 2." }
+  ];
+  assert.equal(normalizeContent(multi), "Ligne 1. Ligne 2.");
+});
+
+// « Repas non exploitable » infondé (constat 27/12/2026 : sandwich décrit, l'IA
+// répond quand même « non exploitable ») — garde déterministe, repli local.
+console.log("");
+console.log("« Repas non exploitable » infondé (isFalseNonExploitable) :");
+test("texte présent + non exploitable → erreur du modèle détectée", () => {
+  assert.equal(isFalseNonExploitable("Repas non exploitable. Décris ton repas en texte.", "Sandwich au jambon et fromage, salade et mayonnaise"), true);
+});
+test("sans texte (photo seule) ou réponse normale → pas d'erreur", () => {
+  assert.equal(isFalseNonExploitable("Repas non exploitable. Décris ton repas en texte.", "(photo)"), false);
+  assert.equal(isFalseNonExploitable("Repas non exploitable. Décris ton repas en texte.", ""), false);
+  assert.equal(isFalseNonExploitable("Aucune interaction connue détectée.", "Salade de tomates"), false);
+  assert.equal(isFalseNonExploitable(null, "Salade"), false);
 });
 
 console.log("");

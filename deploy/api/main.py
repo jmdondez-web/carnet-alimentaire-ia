@@ -53,7 +53,7 @@ def _record_usage(client_id, vision):
         entry["analyses_text"] += 1
     _save_usage(usage)
 
-app = FastAPI(title="Carnet Alimentaire API", version="0.3.1")
+app = FastAPI(title="Carnet Alimentaire API", version="0.3.2")
 
 app.add_middleware(
     CORSMiddleware,
@@ -63,10 +63,13 @@ app.add_middleware(
 )
 
 MISTRAL_API_URL = "https://api.mistral.ai/v1/chat/completions"
-# Mistral Small 4 (mars 2026) est MULTIMODAL : le même modèle analyse texte et images.
-# Ancien modèle vision pixtral-12b-latest retiré par Mistral le 31/12/2025 → 422 sur
-# toute analyse photo. open-mistral-nemo retiré le 31/07/2026.
-MISTRAL_MODELS = {"text": "mistral-small-latest", "vision": "mistral-small-latest"}
+# Passage à Mistral Large 4 (déc. 2026) : mistral-small-latest (Small 4) ignorait
+# régulièrement les règles du prompt (négations ignorées, propriétés inventées,
+# « Repas non exploitable » sur un repas pourtant décrit — constats 17/12 et
+# 27/12/2026, re-testés contre l'API). Large 4 est MULTIMODAL (texte + image),
+# raisonne par défaut : reasoning_effort "low" pour une réponse directe, et
+# max_tokens relevé (le raisonnement consomme le budget — leçon Mentor IA).
+MISTRAL_MODELS = {"text": "mistral-large-4-0", "vision": "mistral-large-4-0"}
 
 def mistral_key():
     key = os.environ.get("MISTRAL_API_KEY", "")
@@ -81,7 +84,7 @@ def load_knowledge():
 @app.get("/api/health")
 def health():
     configured = bool(os.environ.get("MISTRAL_API_KEY", ""))
-    return {"status": "ok", "app": "carnet-alimentaire", "version": "0.3.1", "ia_proxy": configured}
+    return {"status": "ok", "app": "carnet-alimentaire", "version": "0.3.2", "ia_proxy": configured}
 
 @app.get("/api/knowledge")
 def knowledge():
@@ -112,8 +115,9 @@ async def analyse(request: Request):
     payload = json.dumps({
         "model": model,
         "messages": messages,
-        "max_tokens": 400,
+        "max_tokens": 800,
         "temperature": 0.3,
+        "reasoning_effort": "low",
     }).encode("utf-8")
 
     req = urllib.request.Request(
@@ -126,7 +130,7 @@ async def analyse(request: Request):
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
+        with urllib.request.urlopen(req, timeout=60) as resp:
             data = json.loads(resp.read().decode("utf-8"))
             return data
     except urllib.error.HTTPError as e:

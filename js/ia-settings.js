@@ -5,10 +5,13 @@
 // Politique fournisseur : UNIQUEMENT Mistral AI (entreprise française, hébergement européen,
 // offre gratuite sans carte bancaire, RGPD). Aucun fournisseur extra-européen.
 //
-// Modèles (état nov. 2026) : mistral-small-latest = Mistral Small 4 (mars 2026), MULTIMODAL
-// (texte + image) — un seul modèle pour tout. Anciens modèles retirés par Mistral et donc
-// refusés en 422 : pixtral-12b-latest (31/12/2025), open-mistral-nemo (31/07/2026),
-// mistral-small-2503/2506 (2510/07/2026).
+// Modèles (état déc. 2026) : mistral-large-4-0 = Mistral Large 4 (oct. 2026), MULTIMODAL
+// (texte + image), 1 M tokens de contexte, raisonnement configurable. Il remplace
+// mistral-small-latest (Mistral Small 4, mars 2026) : ce dernier ignorait régulièrement
+// les règles du prompt (négations ignorées, propriétés inventées, « Repas non exploitable »
+// sur un repas décrit — constats 17/12 et 27/12/2026). Les modèles à raisonnement
+// (Large 4) répondent par blocs {type:"thinking"}/{type:"text"} : ia-external.js
+// normalise le contenu via normalizeContent().
 
 const STORAGE_KEY = "carnet_ia_settings";
 const CONSENT_KEY = "carnet_ia_consent";
@@ -18,9 +21,9 @@ export const PROVIDERS = {
     name: "Mistral AI (France)",
     description: "🇪🇺 Fournisseur européen (France), RGPD, offre gratuite sans carte bancaire. Vérification par SMS requise.",
     apiUrl: "https://api.mistral.ai/v1/chat/completions",
-    models: ["mistral-small-latest"],
+    models: ["mistral-large-4-0"],
     visionSupported: true,
-    visionModel: "mistral-small-latest",
+    visionModel: "mistral-large-4-0",
     freeTier: true
   }
 };
@@ -29,12 +32,12 @@ const DEFAULT_SETTINGS = {
   mode: "local",
   provider: "mistral",
   apiKey: "",
-  model: "mistral-small-latest",
+  model: "mistral-large-4-0",
   visionEnabled: true
 };
 
 // Migration douce : si un ancien réglage référence un modèle ou fournisseur disparu
-// (mistral-tiny, mistral-medium, pixtral-12b-*, open-mistral-nemo, groq…), on repasse
+// (mistral-tiny, mistral-small, pixtral-12b-*, open-mistral-nemo, groq…), on repasse
 // aux valeurs par défaut.
 export function getIASettings() {
   const stored = localStorage.getItem(STORAGE_KEY);
@@ -113,7 +116,7 @@ export function getAPIConfig() {
   const provider = PROVIDERS[settings.provider];
   return {
     url: provider.apiUrl,
-    // Mistral Small 4 est multimodal : le même modèle sert le texte et la vision.
+    // Mistral Large 4 est multimodal : le même modèle sert le texte et la vision.
     model: provider.models.includes(settings.model) ? settings.model : DEFAULT_SETTINGS.model,
     apiKey: settings.apiKey,
     provider: settings.provider,
