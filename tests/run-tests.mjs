@@ -794,7 +794,7 @@ test("normalizeQuickMeal : contenu par défaut = libellé, libellé tronqué à 
   assert.equal(q.text, "☕ Petit-déj");
   const d = normalizeQuickMeal("🥣 Müesli", "Müesli avec lait d'amande");
   assert.equal(d.label, "🥣 Müesli");
-  assert.equal(d.text, "Müesli avec lait d'amende".replace("amende", "amande"));
+  assert.equal(d.text, "Müesli avec lait d'amande");
   const long = normalizeQuickMeal("a".repeat(40), "du texte");
   assert.equal(long.label.length, 30);
   const vide = normalizeQuickMeal("  ", "   ");
