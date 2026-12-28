@@ -85,7 +85,7 @@ def load_knowledge():
 @app.get("/api/health")
 def health():
     configured = bool(os.environ.get("MISTRAL_API_KEY", ""))
-    return {"status": "ok", "app": "carnet-alimentaire", "version": "0.3.2", "ia_proxy": configured}
+    return {"status": "ok", "app": "carnet-alimentaire", "version": app.version, "ia_proxy": configured}
 
 @app.get("/api/knowledge")
 def knowledge():
