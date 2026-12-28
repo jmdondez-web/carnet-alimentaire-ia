@@ -296,7 +296,7 @@ export async function analyseRepas(mealText, photoBase64, userMeds, healthCondit
       // Large 4 raisonne par défaut : effort bas pour une réponse directe,
       // budget relevé pour que le bloc texte ne soit jamais tronqué
       // (leçon Mentor IA : le raisonnement consomme les tokens).
-      body.max_tokens = 800;
+      body.max_tokens = 2500;
       body.temperature = 0.3;
       body.reasoning_effort = "low";
       const response = await fetch(config.url, {
@@ -321,7 +321,13 @@ export async function analyseRepas(mealText, photoBase64, userMeds, healthCondit
     if (isFalseNonExploitable(rawAnalysis, mealText)) {
       return { success: false, error: "Modèle : « non exploitable » infondé (texte présent) — repli local" };
     }
-    const parsed = extractPhotoVerdict(rawAnalysis || "Analyse non disponible");
+    // Garde (28/12, constat réel « Analyse non disponible » sur photo) : réponse
+    // sans bloc texte = raisonnement ayant épuisé le budget de tokens. Ce n'est
+    // pas une analyse : échec → repli local, jamais stocké comme analyse IA.
+    if (!rawAnalysis) {
+      return { success: false, error: "Réponse IA sans texte (budget de raisonnement épuisé) — repli local" };
+    }
+    const parsed = extractPhotoVerdict(rawAnalysis);
     // Filtrage déterministe des aliments niés (« sans X », « aucun X », « pas de X ») :
     // le modèle peut les voir sur la photo, mais l'utilisateur a le dernier mot.
     const negs = extractNegations(mealText);
@@ -391,7 +397,7 @@ export async function analyseTendances(userPrompt) {
     } else {
       const config = getAPIConfig();
       body.model = config.model;
-      body.max_tokens = 800;
+      body.max_tokens = 2500;
       body.reasoning_effort = "low";
       const response = await fetch(config.url, {
         method: "POST",
@@ -407,7 +413,12 @@ export async function analyseTendances(userPrompt) {
       data = await response.json();
     }
     // Blocs thinking/text : on ne garde que le texte (même normalisation).
-    return { success: true, analysis: normalizeContent(data.choices?.[0]?.message?.content) };
+    // Sans bloc texte : échec (repli local côté appelant), pas une critique vide.
+    const trendsAnalysis = normalizeContent(data.choices?.[0]?.message?.content);
+    if (!trendsAnalysis) {
+      return { success: false, error: "Réponse IA sans texte (budget de raisonnement épuisé)" };
+    }
+    return { success: true, analysis: trendsAnalysis };
   } catch (e) {
     return { success: false, error: e.message };
   }
