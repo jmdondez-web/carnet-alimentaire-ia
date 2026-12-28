@@ -53,7 +53,7 @@ def _record_usage(client_id, vision):
         entry["analyses_text"] += 1
     _save_usage(usage)
 
-app = FastAPI(title="Carnet Alimentaire API", version="0.3.2")
+app = FastAPI(title="Carnet Alimentaire API", version="0.3.3")
 
 app.add_middleware(
     CORSMiddleware,
@@ -68,7 +68,8 @@ MISTRAL_API_URL = "https://api.mistral.ai/v1/chat/completions"
 # « Repas non exploitable » sur un repas pourtant décrit — constats 17/12 et
 # 27/12/2026, re-testés contre l'API). Large 4 est MULTIMODAL (texte + image),
 # raisonne par défaut : reasoning_effort "low" pour une réponse directe, et
-# max_tokens relevé (le raisonnement consomme le budget — leçon Mentor IA).
+# max_tokens 2500 (28/12) : 800 laissaient le raisonnement photo épuiser le budget
+# avant tout bloc texte → « Analyse non disponible ». 2500 couvre texte + marge.
 MISTRAL_MODELS = {"text": "mistral-large-4-0", "vision": "mistral-large-4-0"}
 
 def mistral_key():
@@ -115,7 +116,7 @@ async def analyse(request: Request):
     payload = json.dumps({
         "model": model,
         "messages": messages,
-        "max_tokens": 800,
+        "max_tokens": 2500,
         "temperature": 0.3,
         "reasoning_effort": "low",
     }).encode("utf-8")
