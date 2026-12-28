@@ -158,7 +158,10 @@ export async function analyseRepas(mealText, photoBase64, userMeds, healthCondit
   try {
     const externalResult = await analyseExterne(mealText, photoBase64, userMeds, healthConditions, allergies, drinkTotals, satiety);
 
-    if (externalResult.success) {
+    // (28/12) « succès » avec analyse vide après extraction des balises
+    // [REPAS]/[VERDICT]/[QUESTION] = rien à afficher : repli local, pas un
+    // succès muet (c'est le seul chemin qui ne produisait NI badge NI toast).
+    if (externalResult.success && externalResult.analysis) {
       return {
         success: true,
         analysis: externalResult.analysis,
@@ -171,7 +174,7 @@ export async function analyseRepas(mealText, photoBase64, userMeds, healthCondit
       };
     } else {
       const localResult = analyseLocal(mealText, userMeds, healthConditions, allergies, "local (fallback)");
-      localResult.fallbackReason = externalResult.error;
+      localResult.fallbackReason = externalResult.error || "réponse IA sans analyse exploitable (blocs vides après extraction)";
       return localResult;
     }
   } catch(e) {

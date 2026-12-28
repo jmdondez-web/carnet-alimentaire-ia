@@ -331,6 +331,16 @@ async function analyseInBackground(meal, photoForAnalysis) {
       meal.fallbackReason = iaResult.fallbackReason;
       UI.showToast("⚠️ IA externe échouée : " + iaResult.fallbackReason + " — analyse locale utilisée");
     }
+    // Diagnostic (28/12) : trace du résultat IA sur le repas, quel qu'il soit.
+    // Un « sans badge ni toast » ne doit plus jamais être possible à diagnostiquer.
+    meal.iaDebug = {
+      at: new Date().toISOString(),
+      success: !!iaResult.success,
+      source: iaResult.source || null,
+      fallbackReason: iaResult.fallbackReason || null,
+      analysisLen: (iaResult.analysis || "").length,
+      error: iaResult.error || null
+    };
     if (iaResult.success && meal.photo && iaResult.photoVerdict && iaResult.photoVerdict !== "ok") {
       showPhotoNotice(iaResult.photoVerdict);
     }
@@ -350,6 +360,15 @@ async function analyseInBackground(meal, photoForAnalysis) {
       UI.setRepasList(list);
       UI.renderMeals('mealsList');
       if (iaResult.interaction) UI.showAlert(iaResult.analysis, 'alertBanner');
+    } else {
+      // Pas d'analyse exploitable : persister quand même iaDebug (export JSON),
+      // sinon l'échec reste invisible une fois la page fermée.
+      const list = Storage.loadRepas();
+      const idx = list.findIndex(m => m.id === meal.id);
+      if (idx !== -1) {
+        list[idx] = meal;
+        Storage.saveRepas(list);
+      }
     }
   } catch(e) {
     console.error("Analyse arrière-plan:", e);
