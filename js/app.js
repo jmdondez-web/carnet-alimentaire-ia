@@ -325,6 +325,12 @@ async function analyseInBackground(meal, photoForAnalysis) {
     const mealDate = (meal.datetime || "").slice(0, 10) || null;
     const drinkTotals = Water.getDailyTotals(mealDate);
     const iaResult = await IA.analyseRepas(meal.text, photoForIA, userMeds, healthConditions, allergies, drinkTotals, meal.satiety || null);
+    // Diagnostic (28/12) : le repli local masquait la raison exacte de l'échec
+    // IA. On l'affiche et on la stocke sur le repas (visible dans l'export JSON).
+    if (iaResult.fallbackReason) {
+      meal.fallbackReason = iaResult.fallbackReason;
+      UI.showToast("⚠️ IA externe échouée : " + iaResult.fallbackReason + " — analyse locale utilisée");
+    }
     if (iaResult.success && meal.photo && iaResult.photoVerdict && iaResult.photoVerdict !== "ok") {
       showPhotoNotice(iaResult.photoVerdict);
     }
