@@ -153,11 +153,18 @@ async function init() {
   refreshVersionBadge();
   window.addEventListener("online", refreshVersionBadge);
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) refreshVersionBadge();
+    if (!document.hidden) {
+      refreshVersionBadge();
+      // Reprise des analyses tuées en arrière-plan (écran éteint, app switch).
+      retryPendingAnalyses();
+    }
   });
 
   bindEvents();
   Navigation.initNavigation();
+
+  // Reprise des analyses interrompues (app tuée pendant une analyse en cours).
+  retryPendingAnalyses();
 
   // Édition demandée depuis la page historique : ✏️ y renvoie vers index.html?edit=ID
   const editParam = new URLSearchParams(window.location.search).get('edit');
@@ -313,10 +320,55 @@ function showPhotoNotice(verdict) {
   showPhotoNotice._t = setTimeout(() => { el.style.display = "none"; }, 12000);
 }
 
+// Upsert d'un repas dans le stockage (par id) — utilisé par le cycle d'analyse.
+function persistMeal(meal) {
+  const list = Storage.loadRepas();
+  const idx = list.findIndex(m => m.id === meal.id);
+  if (idx !== -1) {
+    list[idx] = meal;
+    Storage.saveRepas(list);
+    return list;
+  }
+  return null;
+}
+
+// Android (constat 28-30/12) : une analyse IA externe prend 30 à 60 s avec
+// Mistral Large 4 ; si l'écran s'éteint ou l'appli passe en arrière-plan pendant
+// ce délai, Chrome tue la requête : le serveur a répondu (200 dans ses logs)
+// mais le téléphone ne reçoit jamais la réponse → repas sans badge ni toast.
+// Parade : marquer le repas « en attente » AVANT l'appel, tenir l'écran allumé
+// pendant l'analyse (wake lock), et relancer les analyses en attente au retour
+// au premier plan (init + visibilitychange), plafonné à 3 essais par repas.
+function retryPendingAnalyses() {
+  const now = Date.now();
+  const pending = Storage.loadRepas().filter(m =>
+    m.analysisPending && !m.iaDebug && (m.retries || 0) < 3 && now - m.id < 24 * 3600 * 1000
+  ).slice(-3);
+  pending.forEach(m => {
+    m.retries = (m.retries || 0) + 1;
+    persistMeal(m);
+    analyseInBackground(m);
+  });
+  if (pending.length > 0) {
+    UI.showToast(pending.length === 1
+      ? "🔄 Reprise de l'analyse en attente…"
+      : "🔄 Reprise de " + pending.length + " analyses en attente…");
+  }
+}
+
 async function analyseInBackground(meal, photoForAnalysis) {
   const userMeds = Medications.getMeds();
   const healthConditions = Storage.loadHealthConditions ? Storage.loadHealthConditions() : [];
   const allergies = Storage.loadAllergies ? Storage.loadAllergies() : [];
+
+  // Marquer AVANT l'appel : si la requête est tuée en arrière-plan, le repas
+  // reste « en attente » et l'analyse sera relancée au retour au premier plan.
+  meal.analysisPending = true;
+  persistMeal(meal);
+
+  // Garder l'écran allumé pendant l'analyse (best effort, pas sur tous les nav).
+  let wakeLock = null;
+  try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request("screen"); } catch(e) {}
 
   try {
     // L'IA reçoit la copie HD si elle correspond à la photo du repas, sinon la copie stockée.
@@ -325,6 +377,7 @@ async function analyseInBackground(meal, photoForAnalysis) {
     const mealDate = (meal.datetime || "").slice(0, 10) || null;
     const drinkTotals = Water.getDailyTotals(mealDate);
     const iaResult = await IA.analyseRepas(meal.text, photoForIA, userMeds, healthConditions, allergies, drinkTotals, meal.satiety || null);
+    meal.analysisPending = false;
     // Diagnostic (28/12) : le repli local masquait la raison exacte de l'échec
     // IA. On l'affiche et on la stocke sur le repas (visible dans l'export JSON).
     if (iaResult.fallbackReason) {
@@ -351,27 +404,21 @@ async function analyseInBackground(meal, photoForAnalysis) {
       meal.analysis = iaResult.analysis;
       meal.iaSource = iaResult.source;
       if (iaResult.interaction) meal.interactionDetected = iaResult.interaction;
-      const list = Storage.loadRepas();
-      const idx = list.findIndex(m => m.id === meal.id);
-      if (idx !== -1) {
-        list[idx] = meal;
-        Storage.saveRepas(list);
+      const list = persistMeal(meal);
+      if (list) {
+        UI.setRepasList(list);
+        UI.renderMeals('mealsList');
       }
-      UI.setRepasList(list);
-      UI.renderMeals('mealsList');
       if (iaResult.interaction) UI.showAlert(iaResult.analysis, 'alertBanner');
     } else {
       // Pas d'analyse exploitable : persister quand même iaDebug (export JSON),
       // sinon l'échec reste invisible une fois la page fermée.
-      const list = Storage.loadRepas();
-      const idx = list.findIndex(m => m.id === meal.id);
-      if (idx !== -1) {
-        list[idx] = meal;
-        Storage.saveRepas(list);
-      }
+      persistMeal(meal);
     }
   } catch(e) {
     console.error("Analyse arrière-plan:", e);
+  } finally {
+    try { if (wakeLock) await wakeLock.release(); } catch(e) {}
   }
 }
 
